@@ -89,7 +89,9 @@ export async function renderSupplierPdf(template,plan,settings,date,{fontBytes,n
     }
   }
   const notes=[settings.greeting,...plan.notes,notice].filter(Boolean).join('\n');
-  if(template.kind==='bread'&&notes.split('\n').length<=3&&notes.split('\n').every(line=>font.widthOfTextAtSize(line,9)<=w-435)){
+  if(template.kind==='sweets'&&notes&&notes.split('\n').length<=2&&notes.split('\n').every(line=>font.widthOfTextAtSize(line,9)<=w-80)){
+    notes.split('\n').forEach((line,i)=>fit(line,40,172+i*13,w-80,9));
+  }else if(template.kind==='bread'&&notes.split('\n').length<=3&&notes.split('\n').every(line=>font.widthOfTextAtSize(line,9)<=w-435)){
     notes.split('\n').forEach((line,i)=>fit(line,424,535+i*15,w-435,9));
   }else if(notes){
     const appendix=doc.addPage([w,h]);

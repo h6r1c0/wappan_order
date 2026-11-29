@@ -76,3 +76,13 @@ test('元のA4用紙を保持し、日本語と数量を含むPDFを小さく生
   const result=await PDFDocument.load(bytes);assert.equal(result.getPageCount(),1);
   assert.equal(Math.round(result.getPages()[0].getWidth()),842);
 });
+test('菓子用紙では短い挨拶だけのために別紙を増やさず、長文は別紙に収める',async()=>{
+ const source=await PDFDocument.create();source.addPage([841.89,595.28]);
+ const sheet={id:'sweets-synthetic',name:'隔離用紙.pdf',month:'',kind:'sweets',pdf:toBase64(await source.save()),rows:[{id:'cookie-row',name:'F.T.エスプレッソクッキー',y:385,qtyX:503,kind:'sweets'}]};
+ const s=state(),r=s.rounds[0],plan=planDispatch(s,r,sheet,['cookie']);
+ const options={fontBytes:await fs.readFile('src/assets/fonts/NotoSansJP-Regular.ttf')};
+ const short=await renderSupplierPdf(sheet,plan,{customer:'おひさま保育園 父母の会',greeting:'いつもありがとうございます。'},r.date,options);
+ assert.equal((await PDFDocument.load(short)).getPageCount(),1);
+ const long=await renderSupplierPdf(sheet,plan,{customer:'おひさま保育園 父母の会',greeting:'いつもありがとうございます。'},r.date,{...options,notice:'追加の連絡事項です。'.repeat(100)});
+ assert.equal((await PDFDocument.load(long)).getPageCount(),2);
+});
