@@ -56,6 +56,13 @@ test('後の注文回に充当先未確定の現金が入っても保存済み�
  assert.equal(collectionDueItems(s,next.id,'hori').items.find(x=>x.roundId===r.id).balance,430);
  validate(JSON.parse(JSON.stringify(s)));
 });
+test('終了後の新しい要確認事項は、終了履歴を残したまま再確認に戻す',()=>{
+ const {s,r}=fixture();closeRoundWithCarry(s,r.id);
+ s.collectionCases=[{id:'new-case',roundId:r.id,buyerId:'hori',status:'pending'}];
+ assert.equal(roundProgress(s,r).status,'集金中');
+ assert.equal(roundProgress(s,r).issues.some(x=>x.target==='cases'),true);
+ assert.ok(r.collectionClose.id);
+});
 test('納品や利益未確定を未収繰越で飛ばせない',()=>{
  const {s,r}=fixture();r.invoice=null;
  assert.equal(roundProgress(s,r).status,'納品済み');
