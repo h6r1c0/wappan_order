@@ -72,7 +72,7 @@ export function SupplierOrder({round}){
     setBusy(true);try{
       const font=await fetch(new URL('./assets/fonts/NotoSansJP-Regular.ttf',import.meta.url)).then(r=>{if(!r.ok)throw Error('日本語フォントを取得できません');return r.arrayBuffer();});
       const settings=supplierSettings(state);
-      const orderDate=new Date().toISOString().slice(0,10);
+      const orderDate=today();
       const bytes=await renderSupplierPdf(template,plan,settings,round.date,{fontBytes:font,notice,orderDate});
       const file=new File([bytes],[round.date,template.name.replace(/\.pdf$/i,''),'発注書.pdf'].join('_'),{type:'application/pdf'});
       if(pdfUrl)URL.revokeObjectURL(pdfUrl);
