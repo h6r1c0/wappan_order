@@ -6,7 +6,7 @@ import {saveOtherSale} from '../src/other-sales.js';
 import {upgrade} from '../src/commerce.js';
 import fs from 'node:fs/promises';
 import {PGlite} from '@electric-sql/pglite';
-import {externalCashPosition,recordExternalCash,correctExternalCash,provisionalSupplierDue,supplierPosition,supplierCashEstimate,saveSupplierPlan,recordSupplierPayment,correctSupplierPayment} from '../src/cash-settlement.js';
+import {externalCashPosition,recordExternalCash,correctExternalCash,provisionalSupplierDue,supplierPosition,supplierDueNotice,supplierCashEstimate,saveSupplierPlan,recordSupplierPayment,correctSupplierPayment} from '../src/cash-settlement.js';
 
 function fixture(){
  const s=initialState(),old=newRound(s,'2026-10-16',true),now=newRound(s,'2026-10-30',true);
@@ -70,6 +70,34 @@ test('仕入先予定の訂正履歴と一部振込・取消を保ち、現金�
  assert.equal(supplierPosition(s,old).complete,true);
  assert.equal(collectionPosition(s,now.id,'hori').balance,before);
  assert.equal(s.collectionEntries.length,0);
+ validate(s);
+});
+test('納品書14980円を予定額とし、既存の同額振込だけで残額0円・支払済み',()=>{
+ const {s,now}=fixture();now.invoice=14980;
+ const before=report(s,now.date,now.date,2026,{includeTest:true});
+ assert.deepEqual([supplierPosition(s,now).planned,supplierPosition(s,now).remaining],[14980,14980]);
+ assert.equal(supplierDueNotice(supplierPosition(s,now),'2026-11-29'),'支払期限 明日（仮）');
+ const payment=recordSupplierPayment(s,now.id,14980,'2026-11-29','','same-transfer');
+ assert.equal(payment.note,'仕入代金の振込');
+ assert.deepEqual([supplierPosition(s,now).paid,supplierPosition(s,now).remaining,supplierPosition(s,now).complete],[14980,0,true]);
+ assert.equal(supplierDueNotice(supplierPosition(s,now),'2026-11-29'),'');
+ assert.equal(s.supplierPlans?.length||0,0);
+ assert.throws(()=>recordSupplierPayment(s,now.id,14980,'2026-11-29','','same-transfer'),/登録済み/);
+ assert.deepEqual(report(s,now.date,now.date,2026,{includeTest:true}),before);
+ validate(JSON.parse(JSON.stringify(s)));
+});
+test('一部振込、納品書変更、明示的な訂正、過払いと仮・正式期限を分離',()=>{
+ const {s,now}=fixture();now.invoice=1000;
+ const a=recordSupplierPayment(s,now.id,400,'2026-11-29','');
+ assert.equal(supplierPosition(s,now).remaining,600);
+ assert.equal(supplierDueNotice(supplierPosition(s,now),'2026-11-30'),'支払期限 今日（仮）');
+ now.invoice=1200;assert.equal(supplierPosition(s,now).remaining,800);
+ saveSupplierPlan(s,now.id,{amount:1100,dueDate:'2026-12-02'},'仕入先と金額を照合');
+ assert.equal(supplierPosition(s,now).remaining,700);
+ assert.equal(supplierDueNotice(supplierPosition(s,now),'2026-11-29'),'支払期限まであと3日');
+ correctSupplierPayment(s,a.id,'金額誤記');assert.equal(supplierPosition(s,now).remaining,1100);
+ recordSupplierPayment(s,now.id,1150,'2026-11-29','');
+ assert.deepEqual([supplierPosition(s,now).remaining,supplierPosition(s,now).excess],[0,50]);
  validate(s);
 });
 test('他回の未収受取と外部販売引渡しを区別し、充当先不明・預かりがあれば振込可能と断定しない',()=>{

@@ -65,7 +65,10 @@ export function roundProgress(state,round){
   const due=currentRoundDue(state,round),issues=roundCompletionIssues(state,round);
   const previouslyClosed=round.collectionClose;
   const increased=previouslyClosed&&due.people.some(p=>p.items.some(item=>item.balance>(previouslyClosed.balances?.[item.id]||0)));
-  const complete=!issues.length&&(due.total===0||previouslyClosed&&!increased);
+  // A later receipt awaiting allocation is an issue to show, not a reversal of
+  // the operator's recorded decision to end this round's routine collection.
+  // Newly increased invoice balances still require a fresh close decision.
+  const complete=previouslyClosed&&!increased||!issues.length&&due.total===0;
   return {status:complete?'完了':'集金中',carry:!!(complete&&previouslyClosed&&due.total>0),issues,due,increased:!!increased};
 }
 

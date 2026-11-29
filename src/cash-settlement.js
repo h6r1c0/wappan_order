@@ -42,10 +42,18 @@ export function supplierPosition(state,round){
  const voids=new Set((state.supplierPaymentCorrections||[]).map(x=>x.targetId));
  const payments=(state.supplierPayments||[]).filter(x=>x.roundId===round.id&&!voids.has(x.id));
  const paid=payments.reduce((n,x)=>n+x.amount,0),legacy=(state.supplierLegacyPaid||[]).some(x=>x.roundId===round.id)||round.date<=legacyPaidThrough;
- const planned=plan?.amount??null,dueDate=plan?.dueDate||provisionalSupplierDue(round.date);
+ const reference=Number.isSafeInteger(round.invoice)&&round.invoice>=0?round.invoice:null;
+ const planned=plan?.amount??reference,dueDate=plan?.dueDate||provisionalSupplierDue(round.date);
  const complete=legacy||planned!=null&&paid>=planned;
- return {plan,planned,reference:round.invoice??null,dueDate,provisional:!plan?.dueDate,
-   legacy,paid,payments,complete,remaining:planned==null?null:Math.max(0,planned-paid)};
+ return {plan,planned,reference,dueDate,provisional:!plan?.dueDate,
+   legacy,paid,payments,complete,remaining:planned==null?null:Math.max(0,planned-paid),excess:planned==null?0:Math.max(0,paid-planned)};
+}
+export function supplierDueNotice(position,onDate){
+ if(position.complete||position.legacy||position.remaining==null||position.remaining<=0)return '';
+ const days=(Date.parse(`${position.dueDate}T00:00:00Z`)-Date.parse(`${onDate}T00:00:00Z`))/86400000;
+ if(!Number.isInteger(days)||days>3)return '';
+ const when=days<0?`期限超過 ${-days}日`:days===0?'支払期限 今日':days===1?'支払期限 明日':`支払期限まであと${days}日`;
+ return `${when}${position.provisional?'（仮）':''}`;
 }
 export function saveSupplierPlan(state,roundId,{amount:planned,dueDate},reason){
  if(!state.rounds.some(r=>r.id===roundId)||!amount(planned)||!date(dueDate)||!String(reason||'').trim())throw Error('支払予定額・期限・訂正理由を確認してください');
@@ -57,9 +65,9 @@ export function saveSupplierPlan(state,roundId,{amount:planned,dueDate},reason){
  return plan;
 }
 export function recordSupplierPayment(state,roundId,value,paidDate,note,requestId=id()){
- if(!state.rounds.some(r=>r.id===roundId)||!amount(value)||!date(paidDate)||!String(note||'').trim())throw Error('実際の振込額・日付・内容を確認してください');
+ if(!state.rounds.some(r=>r.id===roundId)||!amount(value)||!date(paidDate))throw Error('実際の振込額・日付を確認してください');
  if((state.supplierPayments||[]).some(x=>x.requestId===requestId))throw Error('この振込は登録済みです');
- const entry={id:id(),requestId,roundId,date:paidDate,amount:value,note:String(note).trim(),at:new Date().toISOString()};
+ const entry={id:id(),requestId,roundId,date:paidDate,amount:value,note:String(note||'').trim()||'仕入代金の振込',at:new Date().toISOString()};
  (state.supplierPayments??=[]).push(entry);return entry;
 }
 export function correctSupplierPayment(state,targetId,reason){
