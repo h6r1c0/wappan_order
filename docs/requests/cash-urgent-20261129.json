@@ -1,0 +1,32 @@
+{
+  "source": "2026-11-29 本人：集金・仕入代金支払の緊急修正と実機画面指摘",
+  "purpose": "現金原本・既存未収・支払履歴を保護しながら通常操作、終了状態、支払予定、期限、下線を修正。本番の充当変更は具体的な差分提示後に本人承認が必要。進行中の注文募集・発注書作成は別ブランチで保持。",
+  "targets": [
+    {
+      "id": "WAP-0103",
+      "ledgerRef": "WAP-0103",
+      "ledgerDigest": "eac6062a29c5fe9b95dee1b05d24823e66fe09a17e509cc42fe0d92a8ea2137d"
+    },
+    {
+      "id": "WAP-0104",
+      "ledgerRef": "WAP-0104",
+      "ledgerDigest": "f529b51395255c6070dc86504aecb1aae5297e158ffd8c4b400473e6a4901a2d"
+    },
+    {
+      "id": "WAP-0105",
+      "ledgerRef": "WAP-0105",
+      "ledgerDigest": "727cb0614a60bf246be74b4476407218bc1de84dfe55ac8694a851e88d0ee5b9"
+    },
+    {
+      "id": "WAP-0106",
+      "ledgerRef": "WAP-0106",
+      "ledgerDigest": "3686fc07e6cd27467f1233c859c6d9989276b4fd5d97acc14bc0d4f9aaba60e0"
+    },
+    {
+      "id": "WAP-0107",
+      "ledgerRef": "WAP-0107",
+      "ledgerDigest": "77beb9188d296b52b1fc61d7a7ec6976ffba8ebcbbbbedbafea6d16b5c19817b"
+    }
+  ],
+  "deferred": []
+}

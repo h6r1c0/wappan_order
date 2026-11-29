@@ -65,7 +65,17 @@ export function roundProgress(state,round){
   const due=currentRoundDue(state,round),issues=roundCompletionIssues(state,round);
   const previouslyClosed=round.collectionClose;
   const increased=previouslyClosed&&due.people.some(p=>p.items.some(item=>item.balance>(previouslyClosed.balances?.[item.id]||0)));
-  const complete=!issues.length&&(due.total===0||previouslyClosed&&!increased);
+  // Only an unallocated receipt recorded in a later round can be ignored for
+  // the earlier close decision. New billing, stock, or cash issues in this
+  // round still require review, as does an increased claim.
+  const laterCashOnly=due.unresolved.length>0&&due.unresolved.every(({buyerId})=>
+    collectionDueItems(state,latestFor(state,round).id,buyerId).unallocatedEntryIds.every(id=>{
+      const entry=state.collectionEntries.find(x=>x.id===id);
+      const origin=state.rounds.find(x=>x.id===entry?.roundId);
+      return origin&&origin.date>round.date;
+    }));
+  const blocking=issues.filter(issue=>issue.target!=='cash'||!laterCashOnly);
+  const complete=previouslyClosed&&!increased&&!blocking.length||!issues.length&&due.total===0;
   return {status:complete?'完了':'集金中',carry:!!(complete&&previouslyClosed&&due.total>0),issues,due,increased:!!increased};
 }
 

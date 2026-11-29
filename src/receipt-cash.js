@@ -1,4 +1,5 @@
 import {collectionDueItems,effectiveCollectionState,uid,integer,today} from './domain.js';
+import {receiveCollection} from './collection-workflow.js';
 import {equalValue} from './structural-equality.js';
 const sum=xs=>xs.reduce((n,x)=>n+x,0);
 export function collectionCashLedger(state,roundId,buyerId){
@@ -21,6 +22,21 @@ export function collectionCashLedger(state,roundId,buyerId){
   remaining:Math.max(0,sum(receipts.map(x=>x.remaining))-sum(refunds.filter(x=>!x.sourceReceiptId).map(x=>-x.received))),
   availableForAllocation:sum(receipts.filter(x=>x.allocation?.heldPurpose!=='refund-pending').map(x=>x.remaining)),
   unlinkedRefund,claims:due.items.filter(x=>x.balance>0),latestRoundId:latest.id};
+}
+// The cash fact and its unambiguous destination are saved in one workspace
+// revision. Other receipts retain the existing explicit allocation workflow.
+export function receiveCashWithKnownClaim(state,options){
+ const {roundId,buyerId,received,reason}=options;
+ const due=collectionDueItems(state,roundId,buyerId);
+ const claims=due.items.filter(x=>x.balance>0);
+ const known=received>0&&reason==='多く受け取ったので次回へ預かる'&&
+  claims.length===1&&received>claims[0].balance&&!due.held&&!due.unallocated&&!options.itemId;
+ const entry=receiveCollection(state,options);
+ if(known){
+  allocateReceivedCash(state,entry.id,[{itemId:claims[0].id,amount:claims[0].balance}],
+    {heldPurpose:'credit',reason:'受取時に唯一の未収へ充当し、超過分を預かり'});
+ }
+ return {entry,applied:known?claims[0].balance:0,held:known?received-claims[0].balance:0};
 }
 export function allocateReceivedCash(state,entryId,parts,{heldPurpose='refund-pending',reason='受取済み現金の充当先と残額を確認',requestId}={}){
  const entry=effectiveCollectionState(state).collectionEntries.find(e=>e.id===entryId&&e.received>0);

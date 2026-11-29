@@ -3021,6 +3021,9 @@ nav button.active:nth-child(4) {background:#f3ecfa;color:#724296;}
 .cash-work-section .cash-work-form{margin-top:.7rem}
 .cash-work-section .cash-history{padding:.45rem 0;border-bottom:1px dashed #d8c9bc}
 .cash-work-section .cash-work-estimate{font-size:.88rem}
+.supplier-payment-summary{display:inline-flex;align-items:center;gap:.45rem;flex-wrap:wrap;justify-content:flex-end}
+.supplier-due-note{color:#aa3645;font-size:.78rem;font-weight:700}
+.supplier-payment-totals{line-height:1.75;margin:.65rem 0;font-variant-numeric:tabular-nums}
 .collection-entry .collection-undo{margin:.35rem .4rem .65rem;padding:.4rem .65rem;border-radius:10px;background:#fff1ef;display:flex;align-items:center;justify-content:space-between;gap:.5rem;flex-wrap:wrap}
 .collection-credit{display:flex;align-items:center;flex-wrap:wrap;gap:.5rem}
 @media screen {
@@ -3032,6 +3035,7 @@ nav button.active:nth-child(4) {background:#f3ecfa;color:#724296;}
   .round-stage-jump button:nth-child(3).selected {background:#fff1df url('./assets/pencil/orange-light.png') center/100% 100% no-repeat;color:#87501e;}
   .round-stage-jump button:nth-child(4).selected {background:#fff0ef url('./assets/pencil/red-light.png') center/100% 100% no-repeat;color:#9c3945;}
   .text-action::after,.round-list-menu summary::after {height:5px;opacity:.95;clip-path:none;mask-image:url('./assets/crayon-underline.svg');mask-size:100% 100%;mask-repeat:no-repeat;}
+  .round-list-menu .text-action::after,.round-list-menu summary::after {clip-path:none;mask-image:url('./assets/crayon-underline.svg');mask-size:100% 100%;mask-repeat:no-repeat;}
   #root:has(> .login-header) .login-reset::after {height:5px;clip-path:none;mask-image:url('./assets/crayon-underline.svg');mask-size:100% 100%;mask-repeat:no-repeat;}
   main[data-page='集計'] .hero progress {appearance:none;-webkit-appearance:none;height:12px;border-radius:999px;background:#d7e5ed;border:1px solid #b8d0de;overflow:hidden;}
   main[data-page='集計'] .hero progress::-webkit-progress-bar {background:#d7e5ed;}
