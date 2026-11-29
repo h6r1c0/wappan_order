@@ -23,17 +23,24 @@ for(const width of [320,375,430]){
    expect(shared.state.externalCashReceipts[0].note).toBe('外部販売の現金引渡し');
    await expect(page.locator('.cash-work-section').first()).toContainText('未回収 250円');
    const supplier=page.locator('.supplier-payment');await supplier.locator('summary').first().click();
-   await supplier.getByText('支払予定額・期限を設定／訂正').click();
+   await expect(supplier).toContainText('支払予定 200円');
+   await supplier.getByText('支払予定額・期限を変更').click();
    await page.getByLabel('仕入先への支払予定額').fill('300');
    await page.getByLabel('設定・訂正理由').fill('納品書を確認');
-   await page.getByRole('button',{name:'予定を保存'}).click();
+   await page.getByRole('button',{name:'変更を保存'}).click();
    await expect.poll(()=>shared.state.supplierPlans.length).toBe(1);
    await expect(supplier).toContainText('支払予定 300円');
+   await supplier.getByText('実際の振込を記録').click();
+   await expect(supplier.getByLabel('実際の振込額')).toHaveValue('300');
+   await expect(supplier.getByLabel('振込内容')).toHaveCount(0);
+   await supplier.getByRole('button',{name:'振込を保存'}).click();
+   await expect.poll(()=>shared.state.supplierPayments.length).toBe(1);
+   await expect(supplier).toContainText('振込済み 300円 ／ 残り 0円');
    const before=collectionPosition(shared.state,round.id,'hori').balance;
    await page.reload();await page.locator('.round-list-item').filter({hasText:'2026/10/30'}).click();
    await page.locator('.stage-4 > .stage-trigger').click();
    await expect(page.locator('.cash-work-section').first()).toContainText('未回収 250円');
-   await expect(page.locator('.supplier-payment')).toContainText('未振込');
+   await expect(page.locator('.supplier-payment')).toContainText('支払済み');
    expect(collectionPosition(shared.state,round.id,'hori').balance).toBe(before);
    await page.screenshot({path:`test-results/cash-${browser.browserType().name()}-${width}.png`,fullPage:true});
   }finally{await context.close();}

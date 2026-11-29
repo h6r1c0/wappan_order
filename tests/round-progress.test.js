@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {initialState,newRound,validate,collectionDueItems} from '../src/domain.js';
-import {receiveDueItem} from '../src/collection-workflow.js';
+import {receiveDueItem,receiveCollection} from '../src/collection-workflow.js';
 import {roundProgress,roundWorkSummary,closeRoundWithCarry} from '../src/round-progress.js';
 
 function fixture(){
@@ -46,6 +46,22 @@ test('請求訂正により繰越時より未収が増えると自動完了せ�
  assert.equal(r.collectionClose.history[0].balances[`round:${r.id}:hori`],430);
  assert.equal(r.collectionClose.balances[`round:${r.id}:hori`],500);
  validate(s);
+});
+test('後の注文回に充当先未確定の現金が入っても保存済み集金終了は解除しない',()=>{
+ const {s,r}=fixture();const closed=closeRoundWithCarry(s,r.id);
+ const next=newRound(s,'2026-10-30');s.rounds.push(next);
+ receiveCollection(s,{roundId:next.id,buyerId:'hori',received:500,reason:'多く受け取ったので次回へ預かる'});
+ assert.equal(r.collectionClose.id,closed.id);
+ assert.deepEqual([roundProgress(s,r).status,roundProgress(s,r).carry,roundProgress(s,r).due.total],['完了',true,430]);
+ assert.equal(collectionDueItems(s,next.id,'hori').items.find(x=>x.roundId===r.id).balance,430);
+ validate(JSON.parse(JSON.stringify(s)));
+});
+test('終了後の新しい要確認事項は、終了履歴を残したまま再確認に戻す',()=>{
+ const {s,r}=fixture();closeRoundWithCarry(s,r.id);
+ s.collectionCases=[{id:'new-case',roundId:r.id,buyerId:'hori',status:'pending'}];
+ assert.equal(roundProgress(s,r).status,'集金中');
+ assert.equal(roundProgress(s,r).issues.some(x=>x.target==='cases'),true);
+ assert.ok(r.collectionClose.id);
 });
 test('納品や利益未確定を未収繰越で飛ばせない',()=>{
  const {s,r}=fixture();r.invoice=null;

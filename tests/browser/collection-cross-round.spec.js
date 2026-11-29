@@ -50,3 +50,33 @@ for(const width of [320,375,430])test(`${width}px：取消済み現金と後日�
   }
  }
 });
+
+test('375px：今回請求がなく過去未収だけなら受取500円を400円充当・100円預かりで保存',async({page,context})=>{
+ const state=initialState(),old=newRound(state,'2026-10-16',true),later=newRound(state,'2026-10-30',true);
+ state.rounds.push(old,later);
+ old.status='納品済み';old.shortageConfirmation='none';old.invoice=400;
+ later.status='納品済み';later.shortageConfirmation='none';later.invoice=0;
+ old.orders.hori={name:'堀',quantities:{brown:1}};
+ old.products=[{id:'brown',name:'黒糖ブレッド',price:400,cost:50}];
+ validate(state);const shared={state,revision:0};
+ await backend(context,shared);await login(page);
+ await page.locator('.round-list-item').filter({hasText:'2026/10/30'}).click();
+ await page.locator('.stage-4 > .stage-trigger').click();
+ const row=page.locator('.collection-entry[data-buyer="hori"]');
+ await row.locator('.collection-open').click();
+ await row.getByLabel('今回新たに受け取った現金',{exact:true}).fill('500');
+ await expect(row.getByText('400円 を唯一の未収へ充当',{exact:false})).toBeVisible();
+ await row.getByRole('button',{name:'受取額を保存'}).click();
+ await expect.poll(()=>shared.state.collectionAllocations?.length||0).toBe(1);
+ expect(shared.state.collectionEntries).toHaveLength(1);
+ expect(shared.state.collectionEntries[0].received).toBe(500);
+ expect(shared.state.collectionAllocations[0].parts[0].amount).toBe(400);
+ expect(shared.state.collectionAllocations[0].held).toBe(100);
+ await page.reload();
+ await page.locator('.round-list-item').filter({hasText:'2026/10/30'}).click();
+ await page.locator('.stage-4 > .stage-trigger').click();
+ await page.getByText(/受取済み・過去分の登録/).click();
+ await row.locator('.collection-open').click();
+ await expect(row.locator('.cash-totals')).toContainText('100円');
+ await page.screenshot({path:'test-results/known-claim-375.png',fullPage:true});
+});
