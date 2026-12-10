@@ -57,3 +57,18 @@ test('旧精算済み記録と同じ回の現金受取を二重充当せず、�
   assert.equal(position.balance,700);
   validate(s);
 });
+
+test('対象を指定した受取後に請求を減額しても、余りを別の未収に使わない',()=>{
+  const s=initialState(),old=newRound(s,'2026-09-11',false),r=newRound(s,'2026-10-16',true),next=newRound(s,'2026-10-30',true);
+  s.rounds.push(old,r,next);old.collectionLive=true;
+  r.orders.hori={name:'堀',quantities:{brown:1}};
+  r.products.find(p=>p.id==='brown').price=900;
+  s.receivableItems.push({id:'old-claim',kind:'opening',buyerId:'hori',date:'2026-07-24',amount:700,reason:'未払い / 未受取',note:'旧未収'});
+  s.collectionEntries.push({id:'cash',roundId:next.id,buyerId:'hori',date:'2026-11-29',received:1000,adjustment:0,itemId:`round:${r.id}:hori`,reason:'全額受取',note:'受取'});
+  const due=collectionDueItems(s,next.id,'hori');
+  assert.equal(due.items.find(x=>x.id==='old-claim').balance,700);
+  assert.equal(due.items.find(x=>x.roundId===r.id).balance,0);
+  assert.equal(due.held,100);
+  assert.equal(due.appliedByReceipt.cash[0].amount,900);
+  validate(s);
+});

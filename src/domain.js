@@ -658,6 +658,10 @@ export function collectionDueItems(s, roundId, buyerId) {
     if(entry.itemId){
       const chosen=items.find(x=>x.id===entry.itemId);
       if(chosen){const used=apply(entry,chosen,amount);amount-=used;}
+      // A later correction may lower that invoice. Its unused cash stays with
+      // the receipt until the person chooses a refund or a future claim.
+      held+=amount;
+      continue;
     }
     for(const item of open){
       const used=apply(entry,item,amount);amount-=used;
