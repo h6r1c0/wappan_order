@@ -1,6 +1,6 @@
 import React,{useEffect,useMemo,useState} from 'react';
 import {useApp,Button,Field,copyText} from './ui.jsx';
-import {deadlines,guideText,supplierSettings,neededLines,planDispatch,recordDispatch,acceptDispatchCorrection,shortDate,validDate} from './supplier-order.js';
+import {deadlines,guideText,supplierSettings,neededLines,planDispatch,recordDispatch,acceptDispatchCorrection,shortDate,validDate,supplierTemplateAvailable} from './supplier-order.js';
 import {today} from './domain.js';
 import {extractTemplate,renderSupplierPdf,toBase64} from './supplier-pdf.js';
 
@@ -56,7 +56,7 @@ export function SupplierOrder({round}){
   const [selected,setSelected]=useState(null),[mappings,setMappings]=useState({}),[units,setUnits]=useState({}),[notice,setNotice]=useState(''),[prepared,setPrepared]=useState(null);
   const [pdfUrl,setPdfUrl]=useState('');
   useEffect(()=>()=>{if(pdfUrl)URL.revokeObjectURL(pdfUrl);},[pdfUrl]);
-  const templates=(state.supplierTemplates||[]).filter(x=>!x.month||x.month===round.date.slice(0,7));
+  const templates=(state.supplierTemplates||[]).filter(x=>supplierTemplateAvailable(x,round.date.slice(0,7)));
   const template=templates.find(x=>x.id===chosen)||templates[0];
   const needed=neededLines(state,round);
   const defaults=template?needed.filter(x=>template.kind==='sweets'?(round.products.find(p=>p.id===x.id)?.category==='焼き菓子'):round.products.find(p=>p.id===x.id)?.category!=='焼き菓子').map(x=>x.id):[];
@@ -87,7 +87,7 @@ export function SupplierOrder({round}){
     {needed.some(x=>x.qty<0)&&<p className="notice">減数・取消は先方へ連絡が必要です。発注済み数量は自動で減らしません。</p>}
     <Field label="使用するわっぱんの注文書"><select value={template?.id||''} onChange={e=>{setChosen(e.target.value);setSelected(null);setMappings({});setUnits({});setPrepared(null);}}><option value="">用紙を選ぶ</option>{templates.map(t=><option key={t.id} value={t.id}>{t.name}</option>)}</select></Field>
     <details><summary>今月の注文書PDFを取り込む</summary><Field label="わっぱん提供の注文書PDF"><input type="file" accept="application/pdf" onChange={e=>importFile(e.target.files[0])}/></Field>
-      {templateDraft&&<><p>{templateDraft.name}：{templateDraft.rows.length}商品行を読み取りました。{templateDraft.month&&`対象 ${templateDraft.month}`}</p><details><summary>読み取った商品欄を確認</summary>{templateDraft.rows.map(x=><small key={x.id} className="supplier-row">{x.name}</small>)}</details><Button onClick={async()=>{if(await save(s=>{s.supplierTemplates??=[];if(s.supplierTemplates.some(x=>x.name===templateDraft.name&&x.month===templateDraft.month))throw Error('同じ用紙名を登録済みです。過去の用紙を上書きしません');s.supplierTemplates.push(templateDraft);},'わっぱん注文書PDFを登録')){setChosen(templateDraft.id);setTemplateDraft(null);}}}>この用紙を登録</Button></>}
+      {templateDraft&&<><p>{templateDraft.name}：{templateDraft.rows.length}商品行を読み取りました。{templateDraft.month&&`対象 ${templateDraft.month}`}{templateDraft.validFrom&&` ／ 使用期間 ${templateDraft.validFrom}〜${templateDraft.validTo}`}</p><details><summary>読み取った商品欄を確認</summary>{templateDraft.rows.map(x=><small key={x.id} className="supplier-row">{x.name}</small>)}</details><Button onClick={async()=>{if(await save(s=>{s.supplierTemplates??=[];if(s.supplierTemplates.some(x=>x.pdf===templateDraft.pdf))throw Error('同じ用紙を登録済みです。既存の用紙を選んでください');s.supplierTemplates.push({...templateDraft,month:templateDraft.month||round.date.slice(0,7)});},'わっぱん注文書PDFを登録')){setChosen(templateDraft.id);setTemplateDraft(null);}}}>この用紙を登録</Button></>}
     </details>
     {template&&<><div className="supplier-lines"><strong>今回の発注内容</strong>{needed.map(x=><label key={x.id} className="supplier-line"><input type="checkbox" checked={ids.includes(x.id)} onChange={e=>{setSelected(e.target.checked?[...ids,x.id]:ids.filter(id=>id!==x.id));setPrepared(null);}}/><span>{x.name}</span><b>{x.qty>0?`＋${x.qty}`:x.qty} 注文単位</b><small>送付済み {x.ordered}</small></label>)}</div>
       {plan?.placements.length>0&&<p>{plan.placements.length}商品を注文欄へ記入。{plan.notes.length}件を通信欄または別紙へ記入します。</p>}

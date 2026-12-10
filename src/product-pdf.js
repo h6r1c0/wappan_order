@@ -47,5 +47,5 @@ export async function readProductPdf(bytes,{cMapUrl}={}) {
   const view = page.getViewport({scale:1}),height=view.height;
   if (Math.abs(view.width-841.89)>5 || Math.abs(height-595.28)>5) throw Error('商品表PDFの用紙寸法が異なります。内容を確認してください');
   const items = (await page.getTextContent()).items.filter(i => i.str.trim()).map(i => ({str:i.str.trim(),x:i.transform[4],y:height-i.transform[5]}));
-  return [{name:'商品表PDF',rows:[],analysis:productsFromPdfItems(items)}];
+  return [{name:'商品表PDF',rows:[],sourceFormat:'pdf',analysis:productsFromPdfItems(items)}];
 }

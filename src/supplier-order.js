@@ -108,3 +108,16 @@ export function acceptDispatchCorrection(state,id){
   item.acceptedAt=new Date().toISOString();
   item.acceptanceHistory=[...(item.acceptanceHistory||[]),{at:item.acceptedAt,description:'先方の減数了承を記録'}];
 }
+export function rememberProductSourceTemplate(state,template,importedMonth){
+  if(!template || !/^20\d\d-\d\d$/.test(template.month||importedMonth))throw Error('発注書用紙の対象月を確認してください');
+  state.supplierTemplates??=[];
+  const existing=state.supplierTemplates.find(x=>x.pdf===template.pdf&&(x.validFrom||x.month===(template.month||importedMonth)));
+  if(existing)return existing;
+  const saved={...template,month:template.month||importedMonth,origin:'product-import'};
+  state.supplierTemplates.push(saved);
+  return saved;
+}
+export function supplierTemplateAvailable(template,month){
+  if(template.validFrom&&template.validTo)return template.validFrom<=month&&month<=template.validTo;
+  return !template.month||template.month===month;
+}

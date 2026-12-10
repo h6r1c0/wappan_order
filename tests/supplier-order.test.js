@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {initialState} from '../src/domain.js';
-import {defaultDeadlines,deadlines,guideText,neededLines,planDispatch,recordDispatch,acceptDispatchCorrection} from '../src/supplier-order.js';
+import {defaultDeadlines,deadlines,guideText,neededLines,planDispatch,recordDispatch,acceptDispatchCorrection,rememberProductSourceTemplate,supplierTemplateAvailable} from '../src/supplier-order.js';
 import {renderSupplierPdf,toBase64} from '../src/supplier-pdf.js';
 import {PDFDocument} from 'pdf-lib';
 import fs from 'node:fs/promises';
@@ -16,6 +16,18 @@ const state=()=>{
   return s;
 };
 const template={id:'template',name:'11月注文書.pdf',month:'2026-11',kind:'bread',pdf:'a',rows:[{id:'walnut',name:'くるみパン 2個',y:100,qtyX:315},{id:'cookie',name:'F.T.エスプレッソクッキー 約60g',y:140,qtyX:720}]};
+test('商品表PDFから同じ元用紙を一度だけ保存し、冬期だけ次月にも使う',()=>{
+ const s=initialState();
+ const winter={id:'winter',name:'冬期菓子.pdf',kind:'sweets',month:'',validFrom:'2026-11',validTo:'2027-04',pdf:'winter-original',rows:[]};
+ const first=rememberProductSourceTemplate(s,winter,'2026-11');
+ assert.equal(rememberProductSourceTemplate(s,winter,'2026-12').id,first.id);
+ assert.equal(s.supplierTemplates.length,1);
+ assert.equal(supplierTemplateAvailable(first,'2027-04'),true);
+ assert.equal(supplierTemplateAvailable(first,'2027-05'),false);
+ const bread={...winter,id:'bread',kind:'bread',month:'2026-11',validFrom:null,validTo:null,pdf:'bread-original'};
+ rememberProductSourceTemplate(s,bread,'2026-11');
+ assert.equal(supplierTemplateAvailable(s.supplierTemplates[1],'2026-12'),false);
+});
 test('11月と12月の通常締切・例外・曜日を納品日から算出',()=>{
   assert.deepEqual(defaultDeadlines('2026-11-27'),{sweets:'2026-11-11',bread:'2026-11-18',supplierSweets:'2026-11-13',supplierBread:'2026-11-20',exceptions:[]});
   assert.equal(defaultDeadlines('2026-12-11').sweets,'2026-11-25');

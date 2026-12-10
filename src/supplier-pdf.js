@@ -27,6 +27,9 @@ export async function extractTemplate(file,{cMapUrl}={}){
       throw Error('注文欄の位置が以前の用紙と異なります。自動記入せず、用紙を確認してください');
   }
   const month=kind==='bread'?`${whole.match(/(20\d\d)年(\d{1,2})月お届け/)?.[1]||''}-${String(whole.match(/(20\d\d)年(\d{1,2})月お届け/)?.[2]||'').padStart(2,'0')}`:'';
+  const season=kind==='sweets'?whole.match(/(20\d\d)年(?:夏期|冬期)\((\d{1,2})~(\d{1,2})月\)/):null;
+  const validFrom=season?`${season[1]}-${season[2].padStart(2,'0')}`:null;
+  const validTo=season?`${Number(season[1])+(Number(season[3])<Number(season[2])?1:0)}-${season[3].padStart(2,'0')}`:null;
   if(kind==='bread'&&!/^20\d\d-\d\d$/.test(month))throw Error('注文書の対象月を読み取れません');
   const bands=[];
   for(const item of items.sort((a,b)=>a.y-b.y||a.x-b.x)){
@@ -52,7 +55,7 @@ export async function extractTemplate(file,{cMapUrl}={}){
     }
   }
   if(!rows.length)throw Error('注文欄を読み取れません。別のPDFまたは元のExcelを確認してください');
-  return {id:crypto.randomUUID(),name:file.name,kind,month,rows,pdf:toBase64(bytes),page:{width:view.width,height:view.height},createdAt:new Date().toISOString()};
+  return {id:crypto.randomUUID(),name:file.name,kind,month,validFrom,validTo,rows,pdf:toBase64(bytes),page:{width:view.width,height:view.height},createdAt:new Date().toISOString()};
 }
 
 export async function renderSupplierPdf(template,plan,settings,date,{fontBytes,notice='',orderDate=''}={}){
