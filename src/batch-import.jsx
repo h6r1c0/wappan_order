@@ -1,6 +1,6 @@
 import React,{useEffect,useState} from 'react';
 import {Modal,Field,Button,useApp} from './ui.jsx';
-import {parseBatchOrder,applyBatchOrder,addSpecialProduct,specialSaleReference} from './batch-import.js';
+import {parseBatchOrder,applyBatchOrder,dismissPendingImport,addSpecialProduct,specialSaleReference} from './batch-import.js';
 import {candidates,productCandidates,relatedProducts,samePack} from './line-import.js';
 import {productDisplayName} from './product-names.js';
 
@@ -31,7 +31,14 @@ export function BatchImport({round,onClose}){
   const ready=rows?.some(x=>!x.ignored||x.pendingId)&&rows.every(x=>x.ignored||x.held||complete(x));
   const group=x=>`${x.kind||'?'}:${x.buyerId||''}`;
   return <Modal title="注文内容を貼り付け" onClose={onClose}>
-    {(round.pendingImports||[]).length>0&&<p className="notice">保留中 {round.pendingImports.length}行。商品を追加した後、この行だけ登録できます。 <button type="button" className="text-action" onClick={showPending}>保留行を確認</button></p>}
+    {(round.pendingImports||[]).length>0&&<div className="notice">保留中 {round.pendingImports.length}行。<button type="button" className="text-action" onClick={showPending}>保留行を確認</button>
+      {round.pendingImports.map(row=><p key={row.id}>{row.raw} <button type="button" className="text-action" onClick={async()=>{
+        if(!confirm(`保留行「${row.raw}」を取り下げますか？発注・請求には元から含まれていません。`))return;
+        if(await save(s=>dismissPendingImport(s,round.id,row.id),'不要な保留行を取り下げ')){
+          setRows(current=>current?.filter(x=>x.pendingId!==row.id)||null);
+        }
+      }}>この保留を取り下げる</button></p>)}
+    </div>}
     <textarea aria-label="注文内容" rows="5" value={text} onChange={e=>{setText(e.target.value);setRows(null);}} placeholder={'湯種食パン 1\nメロンパン 2\nガレット 1'} />
     <Button secondary disabled={!text.trim()} onClick={()=>{setRows(parseBatchOrder(text,state,round).map(x=>({...x,kind:x.kind||'personal',held:!x.productId})));setEditing({});}}>取込内容を確認</Button>
     {rows&&<>

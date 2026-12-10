@@ -166,7 +166,7 @@ export function ExcelImport({ onClose, targetRoundId = "", onImported }) {
     setSheet(n);
     setMapping(detectColumns(ss[n].rows));
     setRows(null);
-    const result = analyzeSheet(ss[n]);
+    const result = ss[n].analysis || analyzeSheet(ss[n]);
     setAnalysis(result);
     if (result.format !== "unknown") prepare(result.products, result.format);
     else setRows(null);
@@ -210,13 +210,13 @@ export function ExcelImport({ onClose, targetRoundId = "", onImported }) {
   const priority={up:0,down:0,changed:1,new:2,same:4};
   const visible=rows?.map((r,i)=>({...r,index:i,diff:difference.changes[i]})).filter(r=>allProducts||r.diff.kind!=='same').sort((a,b)=>priority[a.diff.kind]-priority[b.diff.kind]||a.index-b.index)||[];
   return (
-    <Modal title="今月のExcel注文表を取り込む" onClose={onClose}>
-      <p>01 Excelを選ぶ → 02 読取結果を確認 → 03 登録</p>
-      <Field label="Excelファイルを選ぶ">
+    <Modal title="今月の商品表を取り込む" onClose={onClose}>
+      <p>01 商品表を選ぶ → 02 読取結果を確認 → 03 登録</p>
+      <Field label="商品表ファイルを選ぶ">
         <input
-          aria-label="Excelファイルを選ぶ"
+          aria-label="商品表ファイルを選ぶ"
           type="file"
-          accept=".xlsx,.xls"
+          accept=".xlsx,.xls,.pdf,application/pdf,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.ms-excel"
           disabled={busy}
           onChange={async (e) => {
             if (!e.target.files[0]) return;
@@ -232,7 +232,7 @@ export function ExcelImport({ onClose, targetRoundId = "", onImported }) {
             }
           }}
         />
-        <small>iPhoneの「ファイル」に保存した、わっぱん注文書（.xlsx / .xls）を選びます。カメラは使いません。</small>
+        <small>iPhoneの「ファイル」に保存した、わっぱんの商品表（ExcelまたはPDF）を選びます。ファイル名が.xlsxでも中身がPDFの場合はPDFとして読み取ります。</small>
       </Field>
       {analysis && <p className="notice">{analysis.label}{analysis.format !== "unknown" ? "として読み取りました" : "です。詳細設定から読み取り範囲を指定してください"}。{analysis.warnings.map((w, i) => <span key={i}><br />{w}</span>)}</p>}
       {sheets.length > 0 && !rows && (

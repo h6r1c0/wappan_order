@@ -549,7 +549,11 @@ export function collectionDueItems(s, roundId, buyerId) {
   if(!target) throw Error('注文回が見つかりません');
   const eligible=s.rounds.filter(r=>(r.test===target.test || r.collectionLive) && (r.date<target.date || r.date===target.date&&r.id<=target.id))
     .sort((a,b)=>a.date.localeCompare(b.date)||a.id.localeCompare(b.id));
-  const items=(s.receivableItems||[]).filter(x=>x.buyerId===buyerId && x.kind==='opening' && (!target.test || target.collectionLive) && x.date<=target.date)
+  // A test-labelled later round can still collect an earlier live round. Its
+  // opening claim must accompany that live round's receipt; otherwise the
+  // receipt's opening portion appears as credit against a later invoice.
+  const openingEligible=x=>!target.test||target.collectionLive||eligible.some(r=>r.collectionLive&&x.date<=r.date);
+  const items=(s.receivableItems||[]).filter(x=>x.buyerId===buyerId && x.kind==='opening' && x.date<=target.date && openingEligible(x))
     .map(x=>({...x,roundId:null,balance:x.amount}));
   for(const r of eligible){
     const total=collections(s,'','',r.id,r.test).find(x=>x.id===buyerId)?.total||0;
@@ -583,6 +587,7 @@ export function collectionDueItems(s, roundId, buyerId) {
     )
   ));
   let unallocated=0;
+  let conflicted=0;
   let held=0;
   const unallocatedEntryIds=[];
   const appliedByReceipt={},creditSources=[{entry:null,amount:credit}];
@@ -602,6 +607,15 @@ export function collectionDueItems(s, roundId, buyerId) {
     }
     const application=(s.collectionAllocations||[]).find(x=>x.entryId===entry.id);
     if(application){
+      // An old "already paid" confirmation may predate an actual receipt
+      // allocated to the very same invoice. Neither record authorizes moving
+      // that cash to another claim; surface the overlap for correction.
+      if(reconcile.some(x=>x.roundId===entry.roundId&&application.parts.some(p=>p.itemId===`round:${x.roundId}:${buyerId}`))){
+        unallocated+=entry.received;
+        conflicted+=entry.received;
+        unallocatedEntryIds.push(entry.id);
+        continue;
+      }
       for(const part of application.parts){
         const chosen=items.find(x=>x.id===part.itemId);
         if(chosen) apply(entry,chosen,part.amount);
@@ -610,6 +624,15 @@ export function collectionDueItems(s, roundId, buyerId) {
         const applied=(appliedByReceipt[entry.id]||[]).reduce((n,p)=>n+p.amount,0);
         held+=Math.max(0,entry.received-applied);
       }
+      continue;
+    }
+    // A historical paid reconciliation and a later cash receipt for the same
+    // invoice are distinct records. Without an explicit destination, applying
+    // that cash to an earlier opening claim would silently mark it paid.
+    if(entry.received>0&&!entry.itemId&&reconcile.some(x=>x.roundId===entry.roundId)){
+      unallocated+=entry.received;
+      conflicted+=entry.received;
+      unallocatedEntryIds.push(entry.id);
       continue;
     }
     // A later screen can collect a specifically chosen older claim. When
@@ -644,6 +667,10 @@ export function collectionDueItems(s, roundId, buyerId) {
     if(entry.itemId){
       const chosen=items.find(x=>x.id===entry.itemId);
       if(chosen){const used=apply(entry,chosen,amount);amount-=used;}
+      // A later correction may lower that invoice. Its unused cash stays with
+      // the receipt until the person chooses a refund or a future claim.
+      held+=amount;
+      continue;
     }
     for(const item of open){
       const used=apply(entry,item,amount);amount-=used;
@@ -652,7 +679,7 @@ export function collectionDueItems(s, roundId, buyerId) {
     credit+=amount;creditSources.push({entry,amount});
   }
   if(credit)for(const source of creditSources){for(const item of items){const used=Math.min(source.amount,item.balance);if(source.entry)apply(source.entry,item,used);else item.balance-=used;source.amount-=used;credit-=used;if(!source.amount)break;}}
-  return {items,credit:credit+held,held,unallocated,unallocatedEntryIds,appliedByReceipt};
+  return {items,credit:credit+held,held,unallocated,conflicted,unallocatedEntryIds,appliedByReceipt};
 }
 export function collectionPosition(s, roundId, buyerId) {
   s=effectiveCollectionState(s);
@@ -671,7 +698,7 @@ export function collectionPosition(s, roundId, buyerId) {
     entry.roundId === roundId && entry.buyerId === buyerId);
   const received = sum(entries.map((entry) => entry.received));
   const adjusted = sum(entries.map((entry) => entry.adjustment || 0));
-  const opening=sum((s.receivableItems||[]).filter(x=>x.kind==='opening'&&x.buyerId===buyerId&&(!round.test||round.collectionLive)&&x.date<=round.date).map(x=>x.amount));
+  const opening=sum((s.receivableItems||[]).filter(x=>x.kind==='opening'&&x.buyerId===buyerId&&x.date<=round.date&&(!round.test||round.collectionLive||earlier.some(r=>r.collectionLive&&x.date<=r.date))).map(x=>x.amount));
   const reconciled=sum((s.collectionReconciliations||[]).filter(x=>x.buyerId===buyerId&&earlier.some(r=>r.id===x.roundId)).map(x=>x.amount));
   const credits=sum((s.collectionCredits||[]).filter(x=>x.buyerId===buyerId&&(x.roundId===roundId||earlier.some(r=>r.id===x.roundId))&&(x.date==null||x.date<=round.date)).map(x=>x.amount));
   const carry = billedBefore + opening - receivedBefore - reconciled - credits;
@@ -701,8 +728,8 @@ export function collectionPosition(s, roundId, buyerId) {
   const rawBalance=carry+current-received-adjusted-confirmedHistorical-laterForPrior-laterForCurrent;
   const priorDue=dueState.items.filter(x=>x.roundId!==roundId).reduce((n,x)=>n+x.balance,0);
   const priorBalance=carry-laterForPrior-currentForPrior;
-  return { carry:dueState.held?priorDue:priorBalance, current, received:received+laterForCurrent-currentForPrior, adjusted, confirmedHistorical,
-    balance:outstanding>0?rawBalance+dueState.held:rawBalance,
+  return { carry:dueState.held||dueState.conflicted?priorDue:priorBalance, current, received:received+laterForCurrent-currentForPrior, adjusted, confirmedHistorical,
+    balance:outstanding>0?rawBalance+dueState.held+dueState.conflicted:rawBalance,
     credits, availableCredit:refundableCredit, held:dueState.held, entries, unallocated:dueState.unallocated, due:dueState.items.filter(x=>x.balance>0) };
 }
 export function report(s, from, to, year, {includeTest=false} = {}) {
@@ -797,6 +824,10 @@ export function report(s, from, to, year, {includeTest=false} = {}) {
   };
 }
 export function setTest(s, round, test) {
+  if (round.test === test) return;
+  if (s.rounds.some(r => r.id !== round.id && r.date === round.date && r.test === test))
+    throw Error('同じ納品日に切替先の注文回があります。重複する注文を確認してください');
+  const before = round.test;
   round.test = test;
   for (const e of s.events.filter((e) => round.eventIds.includes(e.id)))
     setEventTest(s, e, test);
@@ -809,6 +840,11 @@ export function setTest(s, round, test) {
       throw Error(
         "集金に含まれる園内販売とテスト区分が異なります。先に販売記録の集金先を解除してください",
       );
+  }
+  // Other-sales entries belong to the delivery date and may allocate their
+  // quantities to this round. Keep their classification in step with it.
+  for (const item of s.otherSales || []) {
+    if (item.date === round.date && item.test === before) item.test = test;
   }
 }
 export function setEventTest(s, e, test) {

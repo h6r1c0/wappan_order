@@ -100,6 +100,13 @@ export function applyBatchOrder(state,roundId,rows){
   }
   return included.length;
 }
+export function dismissPendingImport(state,roundId,pendingId){
+  const round=state.rounds.find(r=>r.id===roundId);
+  if(!round)throw Error('注文回が見つかりません');
+  const pending=round.pendingImports||[];
+  if(!pending.some(row=>row.id===pendingId))throw Error('保留行が見つかりません。最新の状態を確認してください');
+  round.pendingImports=pending.filter(row=>row.id!==pendingId);
+}
 export function addSpecialProduct(state,roundId,rawName,sellingPrice,cost=null){
   const round=state.rounds.find(r=>r.id===roundId),name=productDisplayName(rawName);
   if(!round||round.status!=='入力中')throw Error('入力中の注文回を選んでください');

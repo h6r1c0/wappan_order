@@ -388,11 +388,11 @@ test('請求漏れ・過去未収を一度の内訳展開で確認し、対象�
 test('10月初回のExcel準備と同月再利用、LINE候補、固定注文追加',async({page,context})=>{
   const shared={state:initialState(),revision:0}; await backend(context,shared); await login(page);
   await openRound(page,'2026-10-16');
-  await expect(page.getByRole('button',{name:'10月のExcel注文表を取り込む'})).toBeVisible();
+  await expect(page.getByRole('button',{name:'10月の商品表を取り込む'})).toBeVisible();
   const book=XLSX.utils.book_new();
   XLSX.utils.book_append_sheet(book,XLSX.utils.aoa_to_sheet([['商品名','税込価格'],['10月限定パン',324]]),'10月');
-  await page.getByRole('button',{name:'10月のExcel注文表を取り込む'}).click();
-  await page.getByLabel('Excelファイルを選ぶ').setInputFiles({name:'oct.xlsx',mimeType:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',buffer:XLSX.write(book,{type:'buffer',bookType:'xlsx'})});
+  await page.getByRole('button',{name:'10月の商品表を取り込む'}).click();
+  await page.getByLabel('商品表ファイルを選ぶ').setInputFiles({name:'oct.xlsx',mimeType:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',buffer:XLSX.write(book,{type:'buffer',bookType:'xlsx'})});
   await page.getByRole('button',{name:'読み取って確認へ'}).click();
   await page.getByLabel('商品区分',{exact:true}).selectOption('once');
   await page.getByRole('button',{name:'確認した商品を登録'}).click();
@@ -405,7 +405,7 @@ test('10月初回のExcel準備と同月再利用、LINE候補、固定注文追
   await page.getByRole('button',{name:'‹ 注文一覧へ'}).click();
   await openRound(page,'2026-10-30');
   await expect(page.getByText('商品情報を更新')).toBeVisible();
-  await expect(page.getByRole('button',{name:'10月のExcel注文表を取り込む'})).toHaveCount(0);
+  await expect(page.getByRole('button',{name:'10月の商品表を取り込む'})).toHaveCount(0);
   await nav(page,'設定');
   await page.getByRole('button',{name:'購入者',exact:true}).click();
   await page.getByRole('button',{name:/ホリ.*固定注文/}).click();
@@ -417,6 +417,22 @@ test('10月初回のExcel準備と同月再利用、LINE候補、固定注文追
   await closeToast(page);
   await page.getByRole('button',{name:'購入者・固定注文を保存'}).click();
   expect(shared.state.buyers.find(b=>b.id==='hori').fixed).toHaveLength(3);
+});
+
+test('提供された11月PDFの商品表をiPhone幅で確認まで読み取る',async({page,context})=>{
+  test.skip(!process.env.WAPPAN_REFERENCE_DIR,'実物PDFが利用できる環境で実行');
+  const shared={state:initialState(),revision:0}; await backend(context,shared); await login(page);
+  await openRound(page,'2026-11-27');
+  await page.getByRole('button',{name:'11月の商品表を取り込む'}).click();
+  const files=await fs.readdir(process.env.WAPPAN_REFERENCE_DIR);
+  for(const [pattern,expected,price] of [[/^26-11.*xlsx\.pdf$/u,'くるみパン2個','432'],[/^26年冬期.*xlsx\.pdf$/u,'ガレット約20g×4個','637']]){
+    const filename=files.find(f=>pattern.test(f)); expect(filename).toBeTruthy();
+    const buffer=await fs.readFile(`${process.env.WAPPAN_REFERENCE_DIR}/${filename}`);
+    await page.getByLabel('商品表ファイルを選ぶ').setInputFiles({name:filename.replace(/\.pdf$/,''),mimeType:'application/pdf',buffer});
+    await expect(page.getByText(expected,{exact:false}).first()).toBeVisible();
+    await expect(page.getByText(new RegExp(price)).first()).toBeVisible();
+  }
+  expect(shared.revision).toBe(0);
 });
 
 test('未登録の1個入りだけ保留し、再読込後に追加して注文へ反映',async({page,context})=>{
