@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {initialState,newRound,collectionDueItems,validate} from '../src/domain.js';
+import {initialState,newRound,collectionDueItems,validate,report} from '../src/domain.js';
 import {allocateReceivedCash,collectionCashLedger,collectionCashView} from '../src/receipt-cash.js';
 import {closeRoundWithCarry,roundProgress} from '../src/round-progress.js';
 
@@ -44,7 +44,7 @@ test('前回の受取余剰50円を現金受取に二重計上せず、10月16�
  assert.equal(roundProgress(s,sep).status,'完了');
  oct.orders.asano={name:'浅野',quantities:{brown:1}};
  closeRoundWithCarry(s,oct.id);
- cash(s,oct,'hori',1170,`round:${oct.id}:hori`);
+ cash(s,oct,'hori',1170,`round:${oct.id}:hori`).date='2026-12-10';
  const view=collectionCashView(s,later.id,'hori'),line=view.breakdown.find(x=>x.roundId===oct.id);
  assert.deepEqual([view.received,view.allocated,view.history.length],[1170,1170,1]);
  assert.deepEqual([line.total,line.priorCredit,line.cashApplied,line.unpaid,line.otherApplied],[1220,50,1170,0,0]);
@@ -71,4 +71,28 @@ test('おやつ代の請求訂正を現金受取と分離して内訳に示す',
  const view=collectionCashView(s,later.id,'hori');
  const line=view.breakdown.find(x=>x.roundId===oct.id);
  assert.deepEqual([line.total,line.correction,line.total-line.correction],[2500,-100,2600]);
+});
+test('前回を未収繰越で終了していても、今回の納品より前に受け取った現金は今回合計へ混ぜない',()=>{
+ const {s,sep,oct,later}=fixture();
+ charge(sep,'hori',100);cash(s,sep,'hori',100,`round:${sep.id}:hori`);
+ charge(oct,'hori',400);oct.orders.asano={name:'浅野',quantities:{brown:1}};
+ closeRoundWithCarry(s,oct.id);
+ const early=cash(s,oct,'hori',400,`round:${oct.id}:hori`);
+ const view=collectionCashView(s,later.id,'hori');
+ assert.equal(view.received,0);
+ assert.equal(view.history.some(x=>x.entry.id===early.id),true);
+ assert.equal(view.ledger.received,500);
+});
+test('通常受取は内訳を増やさず、返金待ちと年次集計・保存原本を変えない',()=>{
+ const {s,oct,later}=fixture();
+ charge(later,'hori',100);
+ const paid=cash(s,later,'hori',100,`round:${later.id}:hori`);
+ const held=cash(s,later,'asano',150);
+ allocateReceivedCash(s,held.id,[],{heldPurpose:'refund-pending'});
+ const before=structuredClone(s),year=report(s,'2026-01-01','2026-12-31',2026);
+ const ordinary=collectionCashView(s,later.id,'hori'),pending=collectionCashView(s,later.id,'asano');
+ assert.deepEqual([ordinary.received,ordinary.allocated,ordinary.breakdown.some(x=>x.priorCredit||x.otherApplied||x.correction)],[100,100,false]);
+ assert.deepEqual([pending.received,pending.ledger.refundPending],[150,150]);
+ assert.deepEqual(s,before);assert.deepEqual(report(s,'2026-01-01','2026-12-31',2026),year);
+ assert.equal(paid.received,100);
 });
