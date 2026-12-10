@@ -23,11 +23,5 @@
       "ledgerDigest": "c99ff3863b55217050cd68670b9a9cfa68794aed31e441661ab1b56101d44fd1"
     }
   ],
-  "deferred": [
-    {
-      "id": "WAP-0100",
-      "reason": "PR #50の注文募集・発注書は保全し、緊急の入力停止修正後に継続",
-      "next": "PR #50の未完了検証を再開"
-    }
-  ]
+  "deferred": []
 }
