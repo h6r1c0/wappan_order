@@ -1174,7 +1174,7 @@ test('11/5レビュー：午後の集金一覧の1行操作、金額直下の全
   await hori.locator('.collection-open').click();await hori.locator('.collection-totals > details').first().locator(':scope > summary').click();
   await expect(hori.locator('.collection-charge-lines').first()).toContainText('黒糖ブレッド');await expect(hori.locator('.collection-charge-lines').first()).toContainText('無農薬青レモン');
   await expect(hori.locator('.collection-charge-lines').first()).toContainText('商品明細合計');
-  await hori.locator('.collection-totals > details').nth(1).locator(':scope > summary').click();await expect(hori.locator('.collection-charge-lines').nth(1)).toContainText('2026-09-11');
+  await expect(hori.locator('.collection-charge-lines').nth(1)).toContainText('2026-09-11');
   const before=collections(shared.state,'','',r.id,true).find(x=>x.id==='hori').total;
   await hori.getByRole('button',{name:'今回分受取'}).click();await expect(page.locator('.collection-undo')).toBeVisible();
   await page.locator('.collection-undo button').click();expect(shared.state.collectionEntries).toHaveLength(1);expect(shared.state.collectionCorrections[0].reason).toBe('操作ミス（現金の受取なし）');
