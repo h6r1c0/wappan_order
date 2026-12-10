@@ -17,6 +17,8 @@ async function open(page,name){
  await page.locator('.round-list-item').filter({hasText:'2026/10/30'}).click();
  await page.locator('.stage-4 > .stage-trigger').click();
  const row=page.locator(`.collection-entry[data-buyer="${name}"]`);
+ if(!await row.locator('.collection-open').isVisible())
+  await page.getByText(/受取済み・過去分の登録/).click();
  await row.locator('.collection-open').click();
  return row;
 }
