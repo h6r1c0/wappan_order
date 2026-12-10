@@ -5,6 +5,8 @@
 
 | ID | 対応結果 | 証拠・残る作業 | 実機確認 |
 | --- | --- | --- | --- |
-| WAP-0114 | 部分完了 | `src/receipt-cash.js` `src/receipt-cash.jsx` `tests/collection-cash-view.test.js` `tests/browser/collection-cash-view.spec.js`。精算済みの過去分を通常合計から外し、まとめ集金・預かり充当・おやつ請求訂正を区別する表示を隔離実装。単体・DB 234成功、既存2スキップ、ビルド成功。Chromium・WebKit試験はCI待ち。公開・本人iPhone実機確認も未完了。 | 未確認 |
+| WAP-0114 | 部分完了 | `src/receipt-cash.js` `src/receipt-cash.jsx` `tests/collection-cash-view.test.js` `tests/browser/collection-cash-view.spec.js`。精算済みの過去分を通常合計から外し、まとめ集金・預かり充当・おやつ請求訂正を区別する表示を隔離実装。通常受取、過去未収、返金待ち、年次集計・原本不変も確認。単体・DB237件成功、既存2件スキップ、ビルド成功。修正前headのChromium・WebKit CIは合格。追加境界例後のCI・公開・本人iPhone実機確認は未完了。 | 未確認 |
+
+関連する既存IDはWAP-0031/0032/0033/0034/0075/0087/0088/0103/0111/0112/0113。特にWAP-0034の「受取・過去未収・預かり・請求元を混同しない」を今回の目的に引き継ぐ。元の現金受取を編集・削除せず、全期間の会計額と通常画面の表示範囲を分ける。本人実機合格が確認された個別復旧を、この新表示の合格へ転記しない。
 
 本番workspace、現金・請求・充当・訂正・支払・年度計算は変更しない。既存の全期間の受取履歴は折りたたみで参照し、充当と返金の編集動線は保持する。PR #50の未統合成果を巻き戻さない。
