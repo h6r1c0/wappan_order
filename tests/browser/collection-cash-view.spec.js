@@ -67,3 +67,15 @@ test('佐々木型：9月の受取を別に置き、10月16日の預かり50円�
  await expect(reloaded.locator('.cash-totals')).toContainText('1,170円');
  await page.screenshot({path:'test-results/collection-cash-view-sasaki.png',fullPage:true});
 });
+test('通常の受取は要約だけを表示し、詳細な充当操作は必要時に開く',async({page,context})=>{
+ const {state,later}=rounds();bill(later,'hori',380);
+ receipt(state,later,'hori',380,`round:${later.id}:hori`);
+ validate(state);await backend(context,{state,revision:0});await login(page);
+ const row=await open(page,'hori');
+ await expect(row.locator('.cash-totals')).toContainText('380円');
+ await expect(row.locator('.cash-breakdown')).toHaveCount(0);
+ const record=row.locator('.receipt-cash > details').first();
+ await expect(record).not.toHaveAttribute('open',/.*/);
+ await record.locator('summary').click();
+ await expect(record.getByRole('button',{name:'この現金を請求へ充当・残額を指定'})).toBeVisible();
+});
