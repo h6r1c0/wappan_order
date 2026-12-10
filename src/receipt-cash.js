@@ -1,4 +1,4 @@
-import {collectionDueItems,collectionPosition,effectiveCollectionState,uid,integer,today} from './domain.js';
+import {collectionDueItems,effectiveCollectionState,uid,integer,today} from './domain.js';
 import {receiveCollection,correctCollectionRecord} from './collection-workflow.js';
 import {equalValue} from './structural-equality.js';
 const sum=xs=>xs.reduce((n,x)=>n+x,0);
@@ -29,11 +29,11 @@ export function correctReceivedCash(state,entryId,amount,{reason,heldPurpose,req
  const target=targetId&&collectionDueItems(state,original.roundId,original.buyerId).items.find(x=>x.id===targetId);
  if(targetId&&!target)throw Error('元の請求先が見つかりません。訂正内容を確認してください');
  const applied=target?Math.min(amount,target.balance):0;
- const outstanding=collectionPosition(state,original.roundId,original.buyerId).balance;
- const entry=receiveCollection(state,{roundId:original.roundId,buyerId:original.buyerId,received:amount,
-  reason:amount>outstanding?'多く受け取ったので次回へ預かる':'一部しか受け取っていない',requestId:key});
- entry.date=original.date;
- entry.note=`元の受取額を訂正：${reason}`;
+ // This is a replacement fact for the corrected receipt, not a new receipt
+ // action: do not resolve unrelated pending cases or infer another claim.
+ const entry={id:uid(),roundId:original.roundId,buyerId:original.buyerId,date:original.date,
+  received:amount,adjustment:0,note:`元の受取額を訂正：${reason}`,reason,requestId:key};
+ state.collectionEntries.push(entry);
  allocateReceivedCash(state,entry.id,applied?[{itemId:targetId,amount:applied}]:[],
   {heldPurpose,reason:`元の受取額を訂正：${reason}`,requestId:requestId||`allocation:${key}`});
  return {entry,applied,held:amount-applied};

@@ -50,6 +50,7 @@ test('訂正済み支払済み確認・旧未収・二回分の受取を分け�
   {id:'later-cash',roundId:later.id,buyerId:'hori',date:'2026-11-29',received:1500,adjustment:0,itemId:laterId,reason:'一部しか受け取っていない',note:'実際の受取'},
   {id:'oct-cash',roundId:later.id,buyerId:'hori',date:'2026-11-29',received:1000,adjustment:0,itemId:octId,reason:'全額受取',note:'実際の受取'});
  (s.collectionAllocations??=[]).push({id:'sept-allocation',entryId:'sept-cash',roundId:sep.id,buyerId:'hori',parts:[{itemId:sepId,amount:1650}],held:0,heldPurpose:'credit',reason:'9月分'});
+ (s.collectionCases??=[]).push({id:'unrelated-case',roundId:later.id,buyerId:'hori',status:'pending',received:0,reason:'別の確認待ち'});
  assert.equal(collectionDueItems(s,later.id,'hori').items.find(x=>x.id==='july').balance,1670);
  const result=correctReceivedCash(s,'oct-cash',1100,{reason:'受取金額を間違えた',heldPurpose:'credit'});
  assert.deepEqual([result.applied,result.held,result.entry.date],[1000,100,'2026-11-29']);
@@ -58,6 +59,7 @@ test('訂正済み支払済み確認・旧未収・二回分の受取を分け�
  assert.equal(due.items.find(x=>x.id==='july').balance,1670);
  assert.equal(due.items.find(x=>x.id===octId).balance,0);
  assert.equal(due.items.find(x=>x.id===laterId).balance,0);
+ assert.equal(s.collectionCases[0].status,'pending');
  assert.equal(s.collectionCorrections.filter(x=>x.targetId==='oct-cash').length,1);
  assert.equal(correctReceivedCash(s,'oct-cash',1100,{reason:'受取金額を間違えた',heldPurpose:'credit'}).entry.id,result.entry.id);
  assert.throws(()=>correctReceivedCash(s,'oct-cash',1200,{reason:'受取金額を間違えた',heldPurpose:'credit'}),/異なる内容/);
