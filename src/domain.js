@@ -549,7 +549,11 @@ export function collectionDueItems(s, roundId, buyerId) {
   if(!target) throw Error('注文回が見つかりません');
   const eligible=s.rounds.filter(r=>(r.test===target.test || r.collectionLive) && (r.date<target.date || r.date===target.date&&r.id<=target.id))
     .sort((a,b)=>a.date.localeCompare(b.date)||a.id.localeCompare(b.id));
-  const items=(s.receivableItems||[]).filter(x=>x.buyerId===buyerId && x.kind==='opening' && (!target.test || target.collectionLive) && x.date<=target.date)
+  // A test-labelled later round can still collect an earlier live round. Its
+  // opening claim must accompany that live round's receipt; otherwise the
+  // receipt's opening portion appears as credit against a later invoice.
+  const openingEligible=x=>!target.test||target.collectionLive||eligible.some(r=>r.collectionLive&&x.date<=r.date);
+  const items=(s.receivableItems||[]).filter(x=>x.buyerId===buyerId && x.kind==='opening' && x.date<=target.date && openingEligible(x))
     .map(x=>({...x,roundId:null,balance:x.amount}));
   for(const r of eligible){
     const total=collections(s,'','',r.id,r.test).find(x=>x.id===buyerId)?.total||0;
@@ -671,7 +675,7 @@ export function collectionPosition(s, roundId, buyerId) {
     entry.roundId === roundId && entry.buyerId === buyerId);
   const received = sum(entries.map((entry) => entry.received));
   const adjusted = sum(entries.map((entry) => entry.adjustment || 0));
-  const opening=sum((s.receivableItems||[]).filter(x=>x.kind==='opening'&&x.buyerId===buyerId&&(!round.test||round.collectionLive)&&x.date<=round.date).map(x=>x.amount));
+  const opening=sum((s.receivableItems||[]).filter(x=>x.kind==='opening'&&x.buyerId===buyerId&&x.date<=round.date&&(!round.test||round.collectionLive||earlier.some(r=>r.collectionLive&&x.date<=r.date))).map(x=>x.amount));
   const reconciled=sum((s.collectionReconciliations||[]).filter(x=>x.buyerId===buyerId&&earlier.some(r=>r.id===x.roundId)).map(x=>x.amount));
   const credits=sum((s.collectionCredits||[]).filter(x=>x.buyerId===buyerId&&(x.roundId===roundId||earlier.some(r=>r.id===x.roundId))&&(x.date==null||x.date<=round.date)).map(x=>x.amount));
   const carry = billedBefore + opening - receivedBefore - reconciled - credits;
@@ -797,6 +801,10 @@ export function report(s, from, to, year, {includeTest=false} = {}) {
   };
 }
 export function setTest(s, round, test) {
+  if (round.test === test) return;
+  if (s.rounds.some(r => r.id !== round.id && r.date === round.date && r.test === test))
+    throw Error('同じ納品日に切替先の注文回があります。重複する注文を確認してください');
+  const before = round.test;
   round.test = test;
   for (const e of s.events.filter((e) => round.eventIds.includes(e.id)))
     setEventTest(s, e, test);
@@ -809,6 +817,11 @@ export function setTest(s, round, test) {
       throw Error(
         "集金に含まれる園内販売とテスト区分が異なります。先に販売記録の集金先を解除してください",
       );
+  }
+  // Other-sales entries belong to the delivery date and may allocate their
+  // quantities to this round. Keep their classification in step with it.
+  for (const item of s.otherSales || []) {
+    if (item.date === round.date && item.test === before) item.test = test;
   }
 }
 export function setEventTest(s, e, test) {

@@ -1,0 +1,40 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {initialState,newRound,collectionDueItems,collectionPosition,validate} from '../src/domain.js';
+
+test('旧実績の手動未収をテスト表示中も残し、旧受取の余剰を後の請求へ流さない',()=>{
+  const s=initialState();
+  const sep=newRound(s,'2026-09-11',false),oct=newRound(s,'2026-10-16',true),later=newRound(s,'2026-10-30',true);
+  s.rounds.push(sep,oct,later);sep.collectionLive=true;oct.collectionLive=true;
+  for(const [round,amount] of [[sep,600],[oct,900],[later,300]]){
+    round.orders.hori={name:'堀',quantities:{brown:1}};
+    round.products.find(p=>p.id==='brown').price=amount;
+  }
+  s.receivableItems.push({id:'opening',kind:'opening',buyerId:'hori',date:'2026-08-07',amount:40,reason:'未払い / 未受取',note:'前回分'});
+  s.collectionEntries.push({id:'sep-cash',roundId:sep.id,buyerId:'hori',date:'2026-10-23',received:640,adjustment:0,reason:'前回の不足分をまとめて受け取った',note:'前回分'});
+  const due=collectionDueItems(s,later.id,'hori');
+  assert.equal(due.items.find(i=>i.id==='opening').balance,0);
+  assert.equal(due.items.find(i=>i.roundId===sep.id).balance,0);
+  assert.equal(due.items.find(i=>i.roundId===oct.id).balance,900);
+  assert.equal(due.credit,0);
+  const position=collectionPosition(s,later.id,'hori');
+  assert.equal(position.carry,900);
+  assert.equal(position.current,300);
+  assert.equal(position.balance,1200);
+  validate(s);
+});
+
+test('旧実績と手動未収の二つの請求先に対する一部受取は、充当先を推測しない',()=>{
+  const s=initialState(),sep=newRound(s,'2026-09-11',false),later=newRound(s,'2026-10-30',true);
+  s.rounds.push(sep,later);sep.collectionLive=true;
+  sep.orders.hori={name:'堀',quantities:{brown:1}};
+  sep.products.find(p=>p.id==='brown').price=600;
+  s.receivableItems.push({id:'july',kind:'opening',buyerId:'hori',date:'2026-07-24',amount:700,reason:'未払い / 未受取',note:'旧未収'});
+  s.collectionEntries.push({id:'old',roundId:sep.id,buyerId:'hori',date:'2026-10-23',received:600,adjustment:0,reason:'一部しか受け取っていない',note:'受取'});
+  const due=collectionDueItems(s,later.id,'hori');
+  assert.equal(due.items.find(x=>x.id==='july').balance,700);
+  assert.equal(due.items.find(x=>x.roundId===sep.id).balance,600);
+  assert.equal(due.unallocated,600);
+  assert.equal(due.credit,0);
+  validate(s);
+});
