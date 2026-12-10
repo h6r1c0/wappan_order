@@ -58,8 +58,8 @@ test('375px：実受取額の訂正で元請求1000円と預かり100円を一�
  await expect(summary).toContainText('今回請求 1,500円');
  await expect(summary).toContainText('過去未収 1,670円');
  await expect(summary.locator('.collection-charge-lines').last()).toContainText('2026-07-24 導入前未収 1,670円');
- await expect(summary).toContainText('未充当・預かり 100円');
- await expect(summary).toContainText('今集金する額 1,670円');
+ await expect(summary).toContainText(/未充当・預かり\s*100円/);
+ await expect(summary).toContainText(/今集金する額\s*1,670円/);
  for(const width of [320,375,430,1280]){await page.setViewportSize({width,height:812});expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);await page.screenshot({path:`test-results/collection-clarity-${width}.png`,fullPage:true});}
  expect(shared.state.receivableItems.find(x=>x.id==='july').amount).toBe(1670);
 });
