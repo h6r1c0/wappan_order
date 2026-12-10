@@ -37,6 +37,10 @@ test('余語型：精算済み9月を通常受取から外し、10月分と7月�
  await expect(row).toContainText('2026-07-24');
  await row.locator('.cash-history > summary').click();
  await expect(row.locator('.cash-history')).toContainText('全期間の受取 4,250円');
+ await page.reload();
+ const reloaded=await open(page,'hori');
+ await expect(reloaded.locator('.cash-totals')).toContainText('2,600円');
+ await expect(reloaded).toContainText('2026-07-24');
  for(const width of [320,375,430,1280]){await page.setViewportSize({width,height:812});expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);}
  await page.screenshot({path:'test-results/collection-cash-view-yogo.png',fullPage:true});
 });
@@ -57,5 +61,9 @@ test('佐々木型：9月の受取を別に置き、10月16日の預かり50円�
  await expect(breakdown).toContainText('未収0円');
  await row.locator('.cash-history > summary').click();
  await expect(row.locator('.cash-history')).toContainText('全期間の受取 2,240円');
+ await page.reload();
+ const reloaded=await open(page,'hori');
+ await expect(reloaded.locator('.cash-breakdown')).toContainText('差引請求額1,170円');
+ await expect(reloaded.locator('.cash-totals')).toContainText('1,170円');
  await page.screenshot({path:'test-results/collection-cash-view-sasaki.png',fullPage:true});
 });
