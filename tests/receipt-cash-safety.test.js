@@ -38,7 +38,7 @@ test('集金後のおやつ100円減額は既存2600円を2500円充当・100円
  assert.equal(allocateReceivedCash(s,cash.id,[{itemId:`round:${r.id}:hori`,amount:2500}],{heldPurpose:'credit',reason:'請求訂正後の100円を次回へ預かる',requestId:'correct-once'}).parts[0].amount,2500);
  validate(s);
 });
-test('訂正済み支払済み確認・旧未収・二回分の受取を分け、1000円の記録だけを実額1100円へ訂正',()=>{
+test('訂正済み支払済み確認・旧未収・二回分の受取を分け、1000円の記録だけを実額1100円へ訂正',async()=>{
  const s=initialState(),sep=newRound(s,'2026-09-11',false),oct=newRound(s,'2026-10-16',true),later=newRound(s,'2026-10-30',true);
  s.rounds.push(sep,oct,later);sep.collectionLive=true;oct.collectionLive=true;
  for(const [r,price] of [[sep,1650],[oct,1000],[later,1500]]){r.orders.hori={name:'堀',quantities:{brown:1}};r.products.find(p=>p.id==='brown').price=price;}
@@ -64,6 +64,13 @@ test('訂正済み支払済み確認・旧未収・二回分の受取を分け�
  assert.equal(correctReceivedCash(s,'oct-cash',1100,{reason:'受取金額を間違えた',heldPurpose:'credit'}).entry.id,result.entry.id);
  assert.throws(()=>correctReceivedCash(s,'oct-cash',1200,{reason:'受取金額を間違えた',heldPurpose:'credit'}),/異なる内容/);
  assert.equal(ledger.receipts.length,3);validate(s);
+ const db=new PGlite();
+ try{
+  await db.exec("create role anon;create role authenticated;create schema auth;create table auth.users(id uuid primary key,email text unique);create function auth.uid() returns uuid language sql stable as $$select null::uuid$$;");
+  const folder=new URL('../supabase/migrations/',import.meta.url);
+  for(const name of (await fs.readdir(folder)).filter(x=>x.endsWith('.sql')).sort())await db.exec(await fs.readFile(new URL(name,folder),'utf8'));
+  await db.query('select public.wappan_validate($1)',[s]);
+ }finally{await db.close();}
 });
 test('複数請求への充当や実返金がある受取の額訂正は、元の履歴を変更せず個別照合を求める',()=>{
  const s=initialState(),r=newRound(s,'2026-10-16');s.rounds.push(r);
