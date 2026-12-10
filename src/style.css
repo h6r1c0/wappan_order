@@ -2743,6 +2743,9 @@ header small {
 .collection-charge-lines > div { display:flex; justify-content:space-between; gap:7px; border-bottom:1px solid #edf0e9; padding:4px 0; font-size:.78rem; }
 .collection-charge-lines span { overflow-wrap:anywhere; }
 .collection-charge-lines strong { white-space:nowrap; }
+.collection-totals .collection-held,.collection-totals .collection-collect { flex:1 1 135px; min-width:0; padding:5px; }
+.collection-totals .collection-collect { border-top:1px solid #d9e3d7; }
+.collection-credit-note { display:block; margin:2px 5px 8px; color:#65554a; font-size:.76rem; }
 .collection-undo { position:sticky; top:0; z-index:5; display:flex; align-items:center; justify-content:space-between; gap:5px; padding:6px 8px; background:#f4f7ec; border:1px solid #dae4d5; border-radius:5px; font-size:.78rem; }
 .snack-direct-buyer summary { display:grid; grid-template-columns:auto minmax(0,1fr) auto; gap:5px; padding:5px 0; font-size:.82rem; font-weight:400; }
 .snack-direct-buyer summary span { overflow-wrap:anywhere; font-weight:400; }
