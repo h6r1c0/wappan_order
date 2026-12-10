@@ -587,6 +587,7 @@ export function collectionDueItems(s, roundId, buyerId) {
     )
   ));
   let unallocated=0;
+  let conflicted=0;
   let held=0;
   const unallocatedEntryIds=[];
   const appliedByReceipt={},creditSources=[{entry:null,amount:credit}];
@@ -614,6 +615,15 @@ export function collectionDueItems(s, roundId, buyerId) {
         const applied=(appliedByReceipt[entry.id]||[]).reduce((n,p)=>n+p.amount,0);
         held+=Math.max(0,entry.received-applied);
       }
+      continue;
+    }
+    // A historical paid reconciliation and a later cash receipt for the same
+    // invoice are distinct records. Without an explicit destination, applying
+    // that cash to an earlier opening claim would silently mark it paid.
+    if(entry.received>0&&!entry.itemId&&reconcile.some(x=>x.roundId===entry.roundId)){
+      unallocated+=entry.received;
+      conflicted+=entry.received;
+      unallocatedEntryIds.push(entry.id);
       continue;
     }
     // A later screen can collect a specifically chosen older claim. When
@@ -656,7 +666,7 @@ export function collectionDueItems(s, roundId, buyerId) {
     credit+=amount;creditSources.push({entry,amount});
   }
   if(credit)for(const source of creditSources){for(const item of items){const used=Math.min(source.amount,item.balance);if(source.entry)apply(source.entry,item,used);else item.balance-=used;source.amount-=used;credit-=used;if(!source.amount)break;}}
-  return {items,credit:credit+held,held,unallocated,unallocatedEntryIds,appliedByReceipt};
+  return {items,credit:credit+held,held,unallocated,conflicted,unallocatedEntryIds,appliedByReceipt};
 }
 export function collectionPosition(s, roundId, buyerId) {
   s=effectiveCollectionState(s);
@@ -705,8 +715,8 @@ export function collectionPosition(s, roundId, buyerId) {
   const rawBalance=carry+current-received-adjusted-confirmedHistorical-laterForPrior-laterForCurrent;
   const priorDue=dueState.items.filter(x=>x.roundId!==roundId).reduce((n,x)=>n+x.balance,0);
   const priorBalance=carry-laterForPrior-currentForPrior;
-  return { carry:dueState.held?priorDue:priorBalance, current, received:received+laterForCurrent-currentForPrior, adjusted, confirmedHistorical,
-    balance:outstanding>0?rawBalance+dueState.held:rawBalance,
+  return { carry:dueState.held||dueState.conflicted?priorDue:priorBalance, current, received:received+laterForCurrent-currentForPrior, adjusted, confirmedHistorical,
+    balance:outstanding>0?rawBalance+dueState.held+dueState.conflicted:rawBalance,
     credits, availableCredit:refundableCredit, held:dueState.held, entries, unallocated:dueState.unallocated, due:dueState.items.filter(x=>x.balance>0) };
 }
 export function report(s, from, to, year, {includeTest=false} = {}) {
