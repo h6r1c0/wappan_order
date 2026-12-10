@@ -54,6 +54,9 @@ function BuyerCollection({round,buyer,row,focus,onDone,onOpen,session,onDraft,on
   };
   const chooseLine=key=>{setLineKey(key);setQty(1);const l=lines.find(x=>x.key===key);setUnitPrice(l?.unitPrice??l?.candidate??null);};
   const historyRounds=state.rounds.filter(r=>(r.test===round.test||r.collectionLive)).map(r=>r.id);
+  const snackSources=state.events.filter(e=>historyRounds.includes(e.roundId)&&(
+    (e.billing?.household||[]).some(x=>x.buyerId===buyer.id)||
+    (e.billingHistory||[]).some(h=>(h.billing?.household||[]).some(x=>x.buyerId===buyer.id))));
   const relevantClaims=new Set(due.items.map(x=>x.id));
   const history=[...(state.collectionEntries||[]).filter(x=>x.buyerId===buyer.id&&(historyRounds.includes(x.roundId)||
     relevantClaims.has(x.itemId)||(state.collectionAllocations||[]).some(a=>a.entryId===x.id&&a.parts.some(p=>relevantClaims.has(p.itemId))))).map(x=>({...x,kind:'collectionEntries'})),
@@ -121,7 +124,7 @@ function BuyerCollection({round,buyer,row,focus,onDone,onOpen,session,onDraft,on
         {lines.map(l=><div className="charge-line" key={l.key}><span>{productDisplayName(l.name)}<small>{l.source==='sale'?'販売用から追加購入':`注文 ${l.ordered}個 ／ 受取 ${l.qty}個${l.cancelled?` ／ 欠品・取消 ${l.cancelled}個`:''}`}</small></span><span>{l.qty}個</span><strong>{yen(l.amount)}</strong></div>)}
         {row?.snack>0&&<p>おやつ請求 {yen(row.snack)}</p>}
         {lines.some(l=>l.qty>0&&l.unitPrice==null)&&<p className="notice">単価未確定の商品があります。下の商品選択から確認した価格を登録できます。</p>}
-        {!!onSource&&<div className="actions"><button type="button" className="text-action" onClick={()=>onSource('order',buyer.id)}>元の個人注文を確認・修正 ›</button><button type="button" className="text-action" onClick={()=>onSource('sales',buyer.id)}>販売用の履歴を確認・修正 ›</button></div>}
+        {!!onSource&&<div className="actions"><button type="button" className="text-action" onClick={()=>onSource('order',buyer.id)}>元の個人注文を確認・修正 ›</button><button type="button" className="text-action" onClick={()=>onSource('sales',buyer.id)}>販売用の履歴を確認・修正 ›</button>{snackSources.map(e=><button key={e.id} type="button" className="text-action" onClick={()=>onSource('snack',buyer.id,e.id,e.roundId)}>{e.date}のおやつ請求を確認・訂正 ›</button>)}</div>}
         {!!round.planned?.[buyer.id]&&<details><summary>注文確定時と現在の数量</summary>{[...new Set([...Object.keys(round.planned[buyer.id].quantities),...Object.keys(round.orders[buyer.id]?.quantities||{})])].map(id=><p key={id}>{round.products.find(p=>p.id===id)?.name||'注文商品'}：確定時 {round.planned[buyer.id].quantities[id]||0}個 ／ 現在 {round.orders[buyer.id]?.quantities[id]||0}個</p>)}</details>}
         <h3>請求漏れ・単価を確認</h3>
         {missingCandidates.map(l=><button className="audit-issue" type="button" key={l.key} onClick={()=>{chooseLine(l.key);setQty(l.qty);}}>候補：{productDisplayName(l.name)} {l.qty}個 ／ {yen(l.amount)} ›</button>)}

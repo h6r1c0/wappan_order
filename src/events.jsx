@@ -347,7 +347,7 @@ function SnackUsage({event:e,onTransfer}) {
  const rows=snackQuantityRows(state,e),draftAmount=savedFiscalAmount(e);
  const usageCost=rows.some(x=>x.used>0&&x.line.cost==null)?null:rows.reduce((n,x)=>n+x.used*(x.line.cost||0),0);
  const fiscalCash=effectiveFiscalReceipts(e).reduce((n,x)=>n+x.amount,0);
- return <section className="snack-usage">
+ return <section className="snack-usage" data-snack-event={e.id}>
   {e.name&&e.name!=='おやつ用'&&<h3>{e.name}</h3>}
   <StockToSnack event={e}/>
   <SnackBilling event={e} onTransfer={onTransfer}/>
