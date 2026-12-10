@@ -111,6 +111,23 @@ export function correctCollectionRecord(state,kind,id,reason){
   if(state.collectionCorrections.some(x=>x.kind===kind&&x.targetId===id))throw Error('この記録は訂正済みです');
   state.collectionCorrections.push({id:uid(),kind,targetId:id,roundId:item.roundId,buyerId:item.buyerId,reason,at:new Date().toISOString()});
 }
+// A mistaken opening balance is a claim, not a cash receipt. Retain its
+// original record and append a correction so the cash history stays intact.
+export function cancelOpeningReceivable(state,{itemId,roundId,reason}){
+  const claim=(state.receivableItems||[]).find(x=>x.id===itemId&&x.kind==='opening');
+  const round=state.rounds.find(x=>x.id===roundId);
+  if(!claim||!round||round.date<claim.date||!String(reason||'').trim())throw Error('訂正する過去未収と理由を確認してください');
+  state.receivableCorrections??=[];
+  const prior=state.receivableCorrections.find(x=>x.targetId===itemId);
+  if(prior)return prior;
+  if((state.collectionAllocations||[]).some(a=>a.parts.some(p=>p.itemId===itemId)&&
+    !(state.collectionCorrections||[]).some(c=>c.kind==='collectionEntries'&&c.targetId===a.entryId)))
+    throw Error('この未収には現金が充当されています。先に充当履歴を確認してください');
+  const correction={id:uid(),targetId:itemId,buyerId:claim.buyerId,roundId,date:claim.date,
+    amount:claim.amount,reason:reason.trim(),at:new Date().toISOString()};
+  state.receivableCorrections.push(correction);
+  return correction;
+}
 // The original collection date may be unknown. Keep it unknown while recording
 // when the fact was entered and the specific invoice chosen by the operator.
 export function recordHistoricalCredit(state,{roundId,buyerId,amount,appliedTo}){

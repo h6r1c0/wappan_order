@@ -1,5 +1,15 @@
 export function validateCollectionWorkflow(s){
   const amount=(n,signed=false)=>Number.isSafeInteger(n)&&Math.abs(n)<=100000000&&(signed||n>=0);
+  const claimCorrections=s.receivableCorrections||[];
+  if(!Array.isArray(claimCorrections)||new Set(claimCorrections.map(x=>x.id)).size!==claimCorrections.length||
+    new Set(claimCorrections.map(x=>x.targetId)).size!==claimCorrections.length)throw Error('過去未収の訂正履歴が不正です');
+  for(const c of claimCorrections){
+    const claim=(s.receivableItems||[]).find(x=>x.id===c.targetId&&x.kind==='opening'&&x.buyerId===c.buyerId&&x.date===c.date&&x.amount===c.amount);
+    const round=s.rounds.find(x=>x.id===c.roundId&&x.date>=c.date);
+    if(!c.id||!claim||!round||!String(c.reason||'').trim()||!/^\d{4}-\d{2}-\d{2}T/.test(c.at)||
+      (s.collectionAllocations||[]).some(a=>a.parts.some(p=>p.itemId===c.targetId)&&
+        !(s.collectionCorrections||[]).some(x=>x.kind==='collectionEntries'&&x.targetId===a.entryId)))throw Error('過去未収の訂正対象が不正です');
+  }
   for(const key of ['collectionCredits','collectionCases','collectionCorrections','billingReviews']){
     if(s[key]==null)continue;
     if(!Array.isArray(s[key])||new Set(s[key].map(x=>x.id)).size!==s[key].length)throw Error('集金確認の記録が不正です');
