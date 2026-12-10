@@ -272,7 +272,7 @@ function Round({ round: r, initialTab = null, back }) {
             <strong>{monthLabel}の商品を準備する</strong>
             <small>{monthLabel}の注文票を読み込みます。</small>
           </div>
-          <Button onClick={() => setExcelImport(true)}><TaskIcon type="excel"/>{monthLabel}のExcel注文表を取り込む</Button>
+          <Button onClick={() => setExcelImport(true)}><TaskIcon type="excel"/>{monthLabel}の商品表を取り込む</Button>
         </section>
       ) : <details className="monthly-import-ready">
         <summary>商品情報を更新</summary>
@@ -587,7 +587,7 @@ function Invoice({ round: r }) {
   );
 }
 function RoundSettings({ round: r, onClose, onDeleted }) {
-  const { save } = useApp();
+  const { save, notify } = useApp();
   const [date, setDate] = useState(r.date),
     [test, setIsTest] = useState(r.test),
     [note, setNote] = useState(r.note);
@@ -596,10 +596,14 @@ function RoundSettings({ round: r, onClose, onDeleted }) {
       <form
         onSubmit={async (e) => {
           e.preventDefault();
+          if (date === r.date && note === r.note && test === r.test) {
+            notify(r.test ? 'テスト扱いのままです。実績にするにはチェックを外してから保存してください' : '変更はありません');
+            return;
+          }
           if (
             test !== r.test &&
             !confirm(
-              "関連する販売用・おやつ用も同じテスト区分へ変更します。続けますか？",
+              test ? 'この注文回と関連する販売用・おやつ用をテスト扱いにしますか？' : 'この注文回と関連する販売用・おやつ用を実績に切り替えます。年度集計に反映されます。続けますか？',
             )
           )
             return;
@@ -628,8 +632,11 @@ function RoundSettings({ round: r, onClose, onDeleted }) {
           checked={test}
           onChange={setIsTest}
         />
-        <Button type="submit">設定を保存</Button>
+        <Button type="submit">{r.test && !test ? '実績に切り替えて保存' : '設定を保存'}</Button>
       </form>
+      {r.test && (
+        <p className="notice">この注文回はテスト扱いで、年度集計には含まれていません。実際の注文として使う場合は、上の「テスト入力・年度集計から除外」のチェックを外し、「実績に切り替えて保存」を押してください。保存後に画面の「テスト」表示が消えたことを確認できます。</p>
+      )}
       {r.test && (
         <Button
           danger

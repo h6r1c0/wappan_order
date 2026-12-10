@@ -1,11 +1,20 @@
 export async function readExcel(file) {
-  const XLSX = await import("xlsx");
   if (file.size > 10 * 1024 * 1024)
-    throw Error("10MB以下のExcelファイルを選んでください");
-  const book = XLSX.read(await file.arrayBuffer(), {
+    throw Error("10MB以下の商品表を選んでください");
+  const bytes = await file.arrayBuffer();
+  const signature = new Uint8Array(bytes, 0, Math.min(bytes.byteLength, 8));
+  if (String.fromCharCode(...signature.slice(0, 5)) === '%PDF-') {
+    const { readProductPdf } = await import('./product-pdf.js');
+    return readProductPdf(bytes);
+  }
+  const XLSX = await import("xlsx");
+  let book;
+  try { book = XLSX.read(bytes, {
     type: "array",
     cellDates: false,
-  });
+  }); } catch { throw Error('ExcelまたはPDFの商品表を読み取れません。元のファイルを選んでください'); }
+  if (!book.SheetNames.length || !Object.keys(book.Sheets[book.SheetNames[0]]||{}).some(key=>!key.startsWith('!')))
+    throw Error('商品表の内容を読み取れません。元のExcelまたはPDFを選んでください');
   return book.SheetNames.map((name) => ({
     name,
     cells: book.Sheets[name],
@@ -37,7 +46,7 @@ const address = (r, c) => {
 export function analyzeSheet(sheet) {
   const { rows, cells = {}, merges = [] } = sheet;
   const title = rows.slice(0, 6).flat().map(compact).join(" ");
-  const format = /わっぱん夏期定番菓子.*注文書/.test(title) ? "sweets" : /わっぱん注文書.*お届け/.test(title) ? "bread" : "unknown";
+  const format = /わっぱん(?:夏期|冬期)定番菓子.*(?:注文書|ご案内)/.test(title) ? "sweets" : /わっぱん注文書.*お届け/.test(title) ? "bread" : "unknown";
   const products = [], warnings = [], mappings = new Map();
   for (let r = 0; r < rows.length; r++) {
     const headers = detectColumns([rows[r]]).pairs;
