@@ -1,7 +1,7 @@
 import test from 'node:test';import assert from 'node:assert/strict';
 import {initialState,newRound,collectionDueItems,validate} from '../src/domain.js';
 import {receiveCollection} from '../src/collection-workflow.js';
-import {allocateReceivedCash,refundReceivedCash,collectionCashLedger,receiveCashWithKnownClaim} from '../src/receipt-cash.js';
+import {allocateReceivedCash,refundReceivedCash,collectionCashLedger,receiveCashWithKnownClaim,correctReceivedCash} from '../src/receipt-cash.js';
 import {snackPlanSignature,saveSnackSection,confirmSnackPlan} from '../src/snack-billing.js';
 import fs from 'node:fs/promises';
 import {PGlite} from '@electric-sql/pglite';
@@ -37,6 +37,46 @@ test('集金後のおやつ100円減額は既存2600円を2500円充当・100円
  assert.equal(s.collectionEntries.length,1);assert.equal(event.billingHistory.length,1);
  assert.equal(allocateReceivedCash(s,cash.id,[{itemId:`round:${r.id}:hori`,amount:2500}],{heldPurpose:'credit',reason:'請求訂正後の100円を次回へ預かる',requestId:'correct-once'}).parts[0].amount,2500);
  validate(s);
+});
+test('訂正済み支払済み確認・旧未収・二回分の受取を分け、1000円の記録だけを実額1100円へ訂正',()=>{
+ const s=initialState(),sep=newRound(s,'2026-09-11',false),oct=newRound(s,'2026-10-16',true),later=newRound(s,'2026-10-30',true);
+ s.rounds.push(sep,oct,later);sep.collectionLive=true;oct.collectionLive=true;
+ for(const [r,price] of [[sep,1650],[oct,1000],[later,1500]]){r.orders.hori={name:'堀',quantities:{brown:1}};r.products.find(p=>p.id==='brown').price=price;}
+ s.receivableItems.push({id:'july',kind:'opening',buyerId:'hori',date:'2026-07-24',amount:1670,reason:'未払い / 未受取',note:'7月分未収'});
+ s.collectionReconciliations.push({id:'old-paid',roundId:sep.id,buyerId:'hori',amount:1650,note:'過去の支払済み確認'});
+ (s.collectionCorrections??=[]).push({id:'paid-void',kind:'collectionReconciliations',targetId:'old-paid',roundId:sep.id,buyerId:'hori',reason:'支払済みの確認が誤っていた'});
+ const sepId=`round:${sep.id}:hori`,octId=`round:${oct.id}:hori`,laterId=`round:${later.id}:hori`;
+ s.collectionEntries.push({id:'sept-cash',roundId:sep.id,buyerId:'hori',date:'2026-10-23',received:1650,adjustment:0,reason:'一部しか受け取っていない',note:'実際の受取'},
+  {id:'later-cash',roundId:later.id,buyerId:'hori',date:'2026-11-29',received:1500,adjustment:0,itemId:laterId,reason:'一部しか受け取っていない',note:'実際の受取'},
+  {id:'oct-cash',roundId:later.id,buyerId:'hori',date:'2026-11-29',received:1000,adjustment:0,itemId:octId,reason:'全額受取',note:'実際の受取'});
+ (s.collectionAllocations??=[]).push({id:'sept-allocation',entryId:'sept-cash',roundId:sep.id,buyerId:'hori',parts:[{itemId:sepId,amount:1650}],held:0,heldPurpose:'credit',reason:'9月分'});
+ assert.equal(collectionDueItems(s,later.id,'hori').items.find(x=>x.id==='july').balance,1670);
+ const result=correctReceivedCash(s,'oct-cash',1100,{reason:'受取金額を間違えた',heldPurpose:'credit'});
+ assert.deepEqual([result.applied,result.held,result.entry.date],[1000,100,'2026-11-29']);
+ const ledger=collectionCashLedger(s,later.id,'hori'),due=collectionDueItems(s,later.id,'hori');
+ assert.deepEqual([ledger.received,ledger.allocated,ledger.remaining,ledger.refundPending],[4250,4150,100,0]);
+ assert.equal(due.items.find(x=>x.id==='july').balance,1670);
+ assert.equal(due.items.find(x=>x.id===octId).balance,0);
+ assert.equal(due.items.find(x=>x.id===laterId).balance,0);
+ assert.equal(s.collectionCorrections.filter(x=>x.targetId==='oct-cash').length,1);
+ assert.equal(correctReceivedCash(s,'oct-cash',1100,{reason:'受取金額を間違えた',heldPurpose:'credit'}).entry.id,result.entry.id);
+ assert.throws(()=>correctReceivedCash(s,'oct-cash',1200,{reason:'受取金額を間違えた',heldPurpose:'credit'}),/異なる内容/);
+ assert.equal(ledger.receipts.length,3);validate(s);
+});
+test('複数請求への充当や実返金がある受取の額訂正は、元の履歴を変更せず個別照合を求める',()=>{
+ const s=initialState(),r=newRound(s,'2026-10-16');s.rounds.push(r);
+ r.orders.hori={name:'堀',quantities:{brown:1}};r.products.find(p=>p.id==='brown').price=200;
+ s.receivableItems.push({id:'prior',kind:'opening',buyerId:'hori',date:'2026-07-24',amount:100,reason:'未払い / 未受取',note:'過去未収'});
+ const cash=receiveCollection(s,{roundId:r.id,buyerId:'hori',received:300,reason:'一部しか受け取っていない'});
+ allocateReceivedCash(s,cash.id,[{itemId:'prior',amount:100},{itemId:`round:${r.id}:hori`,amount:200}],{heldPurpose:'credit'});
+ const before=structuredClone(s);
+ assert.throws(()=>correctReceivedCash(s,cash.id,350,{reason:'受取金額を間違えた',heldPurpose:'credit'}),/複数の請求/);
+ assert.deepEqual(s,before);
+ const other=receiveCollection(s,{roundId:r.id,buyerId:'hori',received:50,reason:'多く受け取ったので次回へ預かる'});
+ refundReceivedCash(s,other.id,{amount:20,date:'2026-10-20'});
+ const after=structuredClone(s);
+ assert.throws(()=>correctReceivedCash(s,other.id,60,{reason:'受取金額を間違えた',heldPurpose:'credit'}),/返金履歴/);
+ assert.deepEqual(s,after);
 });
 test('未収が複数ある受取や既存の預かり金は推測で充当しない',()=>{
  const s=initialState(),old=newRound(s,'2026-10-16'),next=newRound(s,'2026-10-30');s.rounds.push(old,next);
