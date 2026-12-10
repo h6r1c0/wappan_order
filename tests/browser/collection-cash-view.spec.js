@@ -34,6 +34,7 @@ test('余語型：精算済み9月を通常受取から外し、10月分と7月�
  await expect(row.locator('.cash-totals')).toContainText('2,600円');
  await expect(row.locator('.cash-totals')).toContainText('2,500円');
  await expect(row.locator('.cash-totals')).toContainText('100円');
+ await expect(row.locator('.receipt-cash > details').filter({hasText:'受取 1,100円'})).toHaveAttribute('open',/.*/);
  await expect(row).toContainText('2026-07-24');
  await row.locator('.cash-history > summary').click();
  await expect(row.locator('.cash-history')).toContainText('全期間の受取 4,250円');
