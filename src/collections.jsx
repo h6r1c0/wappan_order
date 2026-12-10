@@ -1,5 +1,5 @@
 import {ReceiptCash} from './receipt-cash.jsx';
-import {collectionCashLedger,allocateReceivedCash,refundReceivedCash,receiveCashWithKnownClaim} from './receipt-cash.js';
+import {collectionCashLedger,allocateReceivedCash,refundReceivedCash,receiveCashWithKnownClaim,correctReceivedCash} from './receipt-cash.js';
 import React,{useState,useRef,useEffect} from 'react';
 import {collectionPosition,collectionDueItems,today,uid,yen,collections} from './domain';
 import {useApp,Button,Field,Money,Qty,copyText,buyerCompare} from './ui';
@@ -18,7 +18,7 @@ function BuyerCollection({round,buyer,row,focus,onDone,onOpen,session,onDraft,on
   const [open,setOpen]=useState(false),[received,setReceived]=useState(session?.received??pending?.received??null),[reason,setReason]=useState(session?.reason||pending?.reason||(knownClaim&&!position.received?'一部しか受け取っていない':''));
   const [pastDate,setPastDate]=useState(session?.pastDate||pending?.pastDate||new Date(Date.parse(round.date)-86400000).toISOString().slice(0,10));
   const [investigate,setInvestigate]=useState(false),[bag,setBag]=useState(null),[exception,setException]=useState('');
-  const [lineKey,setLineKey]=useState(''),[qty,setQty]=useState(1),[unitPrice,setUnitPrice]=useState(null),[correction,setCorrection]=useState('');
+  const [lineKey,setLineKey]=useState(''),[qty,setQty]=useState(1),[unitPrice,setUnitPrice]=useState(null),[correction,setCorrection]=useState(''),[correctionHeldPurpose,setCorrectionHeldPurpose]=useState('');
   const [memo,setMemo]=useState(session?.memo||pending?.memo||''),[busy,setBusy]=useState(false),[editEntry,setEditEntry]=useState(null),[correctedCash,setCorrectedCash]=useState(null),[refund,setRefund]=useState(null),[target,setTarget]=useState(session?.target||'');
   const [allocationEntry,setAllocationEntry]=useState(null),[allocationAmounts,setAllocationAmounts]=useState({}),[allocationHeldPurpose,setAllocationHeldPurpose]=useState('credit');
   const request=useRef(uid());
@@ -54,6 +54,9 @@ function BuyerCollection({round,buyer,row,focus,onDone,onOpen,session,onDraft,on
   };
   const chooseLine=key=>{setLineKey(key);setQty(1);const l=lines.find(x=>x.key===key);setUnitPrice(l?.unitPrice??l?.candidate??null);};
   const historyRounds=state.rounds.filter(r=>(r.test===round.test||r.collectionLive)).map(r=>r.id);
+  const snackSources=state.events.filter(e=>historyRounds.includes(e.roundId)&&(
+    (e.billing?.household||[]).some(x=>x.buyerId===buyer.id)||
+    (e.billingHistory||[]).some(h=>(h.billing?.household||[]).some(x=>x.buyerId===buyer.id))));
   const relevantClaims=new Set(due.items.map(x=>x.id));
   const history=[...(state.collectionEntries||[]).filter(x=>x.buyerId===buyer.id&&(historyRounds.includes(x.roundId)||
     relevantClaims.has(x.itemId)||(state.collectionAllocations||[]).some(a=>a.entryId===x.id&&a.parts.some(p=>relevantClaims.has(p.itemId))))).map(x=>({...x,kind:'collectionEntries'})),
@@ -75,6 +78,11 @@ function BuyerCollection({round,buyer,row,focus,onDone,onOpen,session,onDraft,on
   const entryStatus=priceUnknown?'請求未確定':position.balance>0?'集金予定':position.balance<0?'預かり':position.received?'受取済み':'集金不要';
   const context=priorCashLabel&&position.received===0?`${priorCashLabel} ／ 今回分は未受取`:position.unallocated>0?`過去を含む受取 ${yen(position.unallocated)}・充当先未確認${position.received===0?' ／ 今回分は未受取':''}`:pending?'差額を確認中':audit?.issues.length?'請求を確認':position.received>0&&position.balance>0?`一部受取 ${yen(position.received)}`:knownClaim?.notifiedAmount!=null?`案内済み ${yen(knownClaim.notifiedAmount)}と請求額に差があります`:position.carry>0?`前回未収 ${yen(position.carry)}を含む`:position.carry<0?`預かり ${yen(-position.carry)}を充当`:'';
   const allocationOptions=allocationEntry?collectionDueItems({...state,collectionEntries:(state.collectionEntries||[]).filter(x=>x.id!==allocationEntry.id)},allocationEntry.roundId,buyer.id).items.filter(x=>x.balance>0):[];
+  const oldParts=(state.collectionAllocations||[]).find(x=>x.entryId===editEntry?.id)?.parts;
+  const originalTargetId=editEntry?.itemId||(oldParts?.length===1?oldParts[0].itemId:null);
+  const correctionTarget=editEntry?.received>0&&originalTargetId?collectionDueItems({...state,collectionEntries:(state.collectionEntries||[]).filter(x=>x.id!==editEntry.id)},editEntry.roundId,buyer.id).items.find(x=>x.id===originalTargetId):null;
+  const correctionApplied=correctedCash>0?Math.min(correctedCash,correctionTarget?.balance||0):0;
+  const correctionExcess=correctedCash>0?correctedCash-correctionApplied:0;
   const splitTotal=Object.values(allocationAmounts).reduce((n,v)=>n+(Number(v)||0),0);
   return <section className="collection-entry" id={`collect-${buyer.id}`} data-buyer={buyer.id}>
     <div className="collection-overview">
@@ -121,7 +129,7 @@ function BuyerCollection({round,buyer,row,focus,onDone,onOpen,session,onDraft,on
         {lines.map(l=><div className="charge-line" key={l.key}><span>{productDisplayName(l.name)}<small>{l.source==='sale'?'販売用から追加購入':`注文 ${l.ordered}個 ／ 受取 ${l.qty}個${l.cancelled?` ／ 欠品・取消 ${l.cancelled}個`:''}`}</small></span><span>{l.qty}個</span><strong>{yen(l.amount)}</strong></div>)}
         {row?.snack>0&&<p>おやつ請求 {yen(row.snack)}</p>}
         {lines.some(l=>l.qty>0&&l.unitPrice==null)&&<p className="notice">単価未確定の商品があります。下の商品選択から確認した価格を登録できます。</p>}
-        {!!onSource&&<div className="actions"><button type="button" className="text-action" onClick={()=>onSource('order',buyer.id)}>元の個人注文を確認・修正 ›</button><button type="button" className="text-action" onClick={()=>onSource('sales',buyer.id)}>販売用の履歴を確認・修正 ›</button></div>}
+        {!!onSource&&<div className="actions"><button type="button" className="text-action" onClick={()=>onSource('order',buyer.id)}>元の個人注文を確認・修正 ›</button><button type="button" className="text-action" onClick={()=>onSource('sales',buyer.id)}>販売用の履歴を確認・修正 ›</button>{snackSources.map(e=><button key={e.id} type="button" className="text-action" onClick={()=>onSource('snack',buyer.id,e.id,e.roundId)}>{e.date}のおやつ請求を確認・訂正 ›</button>)}</div>}
         {!!round.planned?.[buyer.id]&&<details><summary>注文確定時と現在の数量</summary>{[...new Set([...Object.keys(round.planned[buyer.id].quantities),...Object.keys(round.orders[buyer.id]?.quantities||{})])].map(id=><p key={id}>{round.products.find(p=>p.id===id)?.name||'注文商品'}：確定時 {round.planned[buyer.id].quantities[id]||0}個 ／ 現在 {round.orders[buyer.id]?.quantities[id]||0}個</p>)}</details>}
         <h3>請求漏れ・単価を確認</h3>
         {missingCandidates.map(l=><button className="audit-issue" type="button" key={l.key} onClick={()=>{chooseLine(l.key);setQty(l.qty);}}>候補：{productDisplayName(l.name)} {l.qty}個 ／ {yen(l.amount)} ›</button>)}
@@ -139,16 +147,18 @@ function BuyerCollection({round,buyer,row,focus,onDone,onOpen,session,onDraft,on
         {history.map(x=><div className="collection-history" key={x.id}><p>{x.date||state.rounds.find(r=>r.id===x.roundId)?.date||round.date} {x.kind==='collectionEntries'?`実際受取 ${yen(x.received)}${x.adjustment?` ／ 過去の調整 ${yen(x.adjustment)}`:''}`:`支払済み確認 ${yen(x.amount)}`} {resolved(x.id)?'（訂正済み・計算対象外）':''}</p><small>{x.note}</small>
           {x.kind==='collectionEntries'&&x.received>0&&<small>操作した回：{state.rounds.find(r=>r.id===x.roundId)?.date||'不明'} ／ 充当先：{x.itemId?(state.rounds.find(r=>x.itemId===`round:${r.id}:${buyer.id}`)?.date||(state.receivableItems||[]).find(i=>i.id===x.itemId)?.date||'要確認'):(state.collectionAllocations||[]).find(a=>a.entryId===x.id)?.parts.map(p=>`${state.rounds.find(r=>p.itemId===`round:${r.id}:${buyer.id}`)?.date||(state.receivableItems||[]).find(i=>i.id===p.itemId)?.date||'要確認'} ${yen(p.amount)}`).join(' ／ ')||'未確認'}</small>}
           {x.kind==='collectionEntries'&&x.received>0&&!resolved(x.id)&&<>{!x.itemId&&!(state.collectionAllocations||[]).some(a=>a.entryId===x.id)&&<button type="button" className="text-action" onClick={()=>beginAllocation(x)}>受け取った請求分を指定 ›</button>}</>}
-          {!resolved(x.id)&&<button type="button" className="text-action" onClick={()=>{setEditEntry(x);setCorrectedCash(x.received==null?null:Math.abs(x.received));setCorrection('');}}>この記録を確認・訂正 ›</button>}</div>)}
+          {!resolved(x.id)&&<button type="button" className="text-action" onClick={()=>{setEditEntry(x);setCorrectedCash(x.received==null?null:Math.abs(x.received));setCorrection('');setCorrectionHeldPurpose('');}}>この記録を確認・訂正 ›</button>}</div>)}
         {!history.length&&<small>この回の受取記録はありません。</small>}
         {allocationEntry&&<div className="fact-confirmation allocation-confirmation"><p>受取 {yen(allocationEntry.received)} の充当先</p>{allocationOptions.map(x=><Money key={x.id} label={`${x.date} ${x.note}（未収 ${yen(x.balance)}）`} value={allocationAmounts[x.id]??null} onChange={v=>setAllocationAmounts(a=>({...a,[x.id]:v}))}/>)}<Field label="充当後に残る現金"><select value={allocationHeldPurpose} onChange={e=>setAllocationHeldPurpose(e.target.value)}><option value="credit">預かり</option><option value="refund-pending">返金待ち</option></select></Field><small>充当額 {yen(splitTotal)}。残り {yen(allocationEntry.received-splitTotal)} は{allocationHeldPurpose==='credit'?'預かり':'返金待ち'}です。現金受取記録は変更しません。</small><Button disabled={busy||splitTotal>allocationEntry.received} onClick={async()=>{if(await act(s=>allocateReceivedCash(s,allocationEntry.id,Object.entries(allocationAmounts).filter(([,v])=>v>0).map(([itemId,amount])=>({itemId,amount})),{heldPurpose:allocationHeldPurpose}), '受取の充当先を保存')){setAllocationEntry(null);setAllocationAmounts({});}}}>充当先を保存</Button><button type="button" className="text-action" onClick={()=>setAllocationEntry(null)}>戻る</button></div>}
         {editEntry&&<div className="fact-confirmation"><p>訂正対象：{editEntry.kind==='collectionEntries'?`受取 ${yen(editEntry.received)}`:`支払済み確認 ${yen(editEntry.amount)}`}</p>
           <Field label="履歴の訂正理由"><select value={correction} onChange={e=>{setCorrection(e.target.value);if(e.target.value==='操作ミス（現金の受取なし）')setCorrectedCash(0);}}><option value="">理由を選ぶ</option>{correctionReasons.map(x=><option key={x}>{x}</option>)}</select></Field>
           {editEntry.kind==='collectionEntries'&&<Money label={editEntry.received<0?'訂正後の返金額':'訂正後の実際受取額'} value={correctedCash} onChange={setCorrectedCash}/>}
+          {editEntry.received>0&&correctedCash!==editEntry.received&&correctedCash>0&&<><p>元の請求先へ {yen(correctionApplied)} を充当し、残り {yen(correctionExcess)} を別に保持します。過去の別請求へ自動充当しません。</p>{correctionExcess>0&&<Field label="訂正後に残る現金の扱い"><select value={correctionHeldPurpose} onChange={e=>setCorrectionHeldPurpose(e.target.value)}><option value="">選んでください</option><option value="credit">次回への預かり</option><option value="refund-pending">返金待ち</option></select></Field>}</>}
           {editEntry.kind==='collectionEntries'&&<p>元の記録 {yen(editEntry.received)} は履歴に残して計算から除きます。{correctedCash===0?'取消のみで、新たな受取・返金は作りません。':`この記録の正しい${editEntry.received<0?'返金':'受取'}額 ${yen(correctedCash)} に訂正します。新たな現金移動ではありません。`}</p>}
-          <Button disabled={!correction||busy||editEntry.kind==='collectionEntries'&&correctedCash==null} onClick={async()=>{if(await act(s=>{
-            correctCollectionRecord(s,editEntry.kind,editEntry.id,correction);
-            if(editEntry.kind==='collectionEntries'&&correctedCash!==0){const cash=editEntry.received<0?-correctedCash:correctedCash;if(cash<0&&editEntry.sourceReceiptId)refundReceivedCash(s,editEntry.sourceReceiptId,{amount:correctedCash,date:editEntry.date,note:'元の返金記録の金額訂正'});else receiveCollection(s,{roundId:editEntry.roundId,buyerId:buyer.id,received:cash,reason:cash<0?'返金がある':cash>collectionPosition(s,editEntry.roundId,buyer.id).balance?'多く受け取ったので次回へ預かる':'一部しか受け取っていない'});}
+          <Button disabled={!correction||busy||editEntry.kind==='collectionEntries'&&(correctedCash==null||editEntry.received>0&&(correctedCash===editEntry.received||correctionExcess>0&&!correctionHeldPurpose))} onClick={async()=>{if(await act(s=>{
+            if(editEntry.kind==='collectionEntries'&&editEntry.received>0)correctReceivedCash(s,editEntry.id,correctedCash,{reason:correction,heldPurpose:correctionHeldPurpose||'credit'});
+            else{correctCollectionRecord(s,editEntry.kind,editEntry.id,correction);
+              if(editEntry.kind==='collectionEntries'&&correctedCash!==0){const cash=-correctedCash;if(editEntry.sourceReceiptId)refundReceivedCash(s,editEntry.sourceReceiptId,{amount:correctedCash,date:editEntry.date,note:'元の返金記録の金額訂正'});else receiveCollection(s,{roundId:editEntry.roundId,buyerId:buyer.id,received:cash,reason:'返金がある'});}}
           },'履歴を保持して誤記録を訂正'))setEditEntry(null);}}>対象記録の訂正を保存</Button><button className="text-action" type="button" onClick={()=>setEditEntry(null)}>戻る</button></div>}
         <ReceivableAdjustment round={round} buyer={buyer}/>
         <Field label="調査メモ（任意）"><input value={memo} onChange={e=>setMemo(e.target.value)}/></Field>

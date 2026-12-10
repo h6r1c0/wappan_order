@@ -66,10 +66,11 @@ export function Orders() {
     [date, setDate] = useState(today()),
     [test, setIsTest] = useState(false),
     [closingId,setClosingId] = useState(null),
-    [openStage,setOpenStage] = useState(null);
+    [openStage,setOpenStage] = useState(null),
+    [snackFocus,setSnackFocus] = useState(null);
   const r = state.rounds.find((r) => r.id === id);
   return r ? (
-    <Round key={r.id} round={r} initialTab={justCreated ? "個人注文" : openStage} back={() => {setId(null);setJustCreated(false);setOpenStage(null);}} />
+    <Round key={r.id} round={r} initialTab={justCreated ? "個人注文" : openStage} snackFocus={snackFocus?.roundId===r.id?snackFocus:null} onOpenSnack={focus=>{setSnackFocus(focus);setOpenStage('納品・精算');setId(focus.roundId);}} back={() => {setId(null);setJustCreated(false);setOpenStage(null);setSnackFocus(null);}} />
   ) : (
     <>
       <div className="round-list-heading"><h2 className="list-heading">進行中・過去の注文</h2><Button onClick={() => setCreating(true)}>注文回を作成</Button></div>
@@ -134,7 +135,7 @@ export function Orders() {
     </>
   );
 }
-function Round({ round: r, initialTab = null, back }) {
+function Round({ round: r, initialTab = null, snackFocus, onOpenSnack, back }) {
   const { state, save, notify, revision } = useApp();
   const progress=roundProgress(state,r);
   const [closing,setClosing]=useState(false),[activityLimit,setActivityLimit]=useState(5);
@@ -159,6 +160,14 @@ function Round({ round: r, initialTab = null, back }) {
     [personalClosed,setPersonalClosed] = useState(r.status!=='入力中'),
     [settings, setSettings] = useState(false),
     [products, setProducts] = useState(false), [lineImport,setLineImport]=useState(false), [excelImport,setExcelImport]=useState(false);
+  useEffect(()=>{
+    if(!snackFocus||tab!=='納品・精算')return;
+    const frame=requestAnimationFrame(()=>{
+      const section=document.getElementById('snack-after-work');
+      if(section){section.open=true;const target=Array.from(section.querySelectorAll('[data-snack-event]')).find(el=>el.dataset.snackEvent===snackFocus.eventId);(target||section).scrollIntoView({block:'start'});}
+    });
+    return()=>cancelAnimationFrame(frame);
+  },[snackFocus,tab]);
   useEffect(()=>{if(r.status!=='入力中')setPersonalClosed(true);},[r.status]);
   const choose = (id, newBuyer) => {
     if (
@@ -388,9 +397,10 @@ function Round({ round: r, initialTab = null, back }) {
           <SupplierPayment key={`supplier:${r.id}`} round={r}/>
           <RoundCollections round={r} rows={rows} sessions={collectionSessions} initialFocus={collectionReturn}
             onDraft={(id,draft)=>setCollectionSessions(s=>({...s,[id]:draft}))}
-            onSource={(kind,id)=>{
+            onSource={(kind,id,eventId,sourceRoundId)=>{
               setCollectionReturn(id);
-              if(kind==='order'){setTab('個人注文');setPersonalClosed(false);choose(id);}
+              if(kind==='snack'){onOpenSnack({roundId:sourceRoundId,eventId});setTab('納品・精算');}
+              else if(kind==='order'){setTab('個人注文');setPersonalClosed(false);choose(id);}
               else{setTab('納品・精算');requestAnimationFrame(()=>{document.getElementById('sales-after-work')?.setAttribute('open','');});}
             }}/>
           {progress.status==='集金中'&&progress.due.total>0&&<div className="round-carry-action"><span>今回分の未収 {progress.due.people.length}人・{yen(progress.due.total)}</span><button type="button" className="text-action" onClick={()=>setClosing(true)}>未収を残して今回分を終了 ›</button></div>}

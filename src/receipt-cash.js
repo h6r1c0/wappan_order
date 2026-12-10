@@ -1,7 +1,43 @@
 import {collectionDueItems,effectiveCollectionState,uid,integer,today} from './domain.js';
-import {receiveCollection} from './collection-workflow.js';
+import {receiveCollection,correctCollectionRecord} from './collection-workflow.js';
 import {equalValue} from './structural-equality.js';
 const sum=xs=>xs.reduce((n,x)=>n+x,0);
+// Change the recorded amount of one real receipt without adding a second cash
+// event. The original remains as a corrected historical record. Its known
+// invoice is retained; any excess is an explicit credit or pending refund.
+export function correctReceivedCash(state,entryId,amount,{reason,heldPurpose,requestId}={}){
+ integer(amount,'訂正後の実際受取額',true);
+ const original=(state.collectionEntries||[]).find(x=>x.id===entryId&&x.received>0);
+ if(!original||!reason?.trim()||!['credit','refund-pending'].includes(heldPurpose))throw Error('元の受取・訂正理由・残額の扱いを確認してください');
+ const key=`correct-receipt:${entryId}`;
+ const prior=(state.collectionCorrections||[]).find(x=>x.kind==='collectionEntries'&&x.targetId===entryId);
+ if(prior){
+  const entry=(state.collectionEntries||[]).find(x=>x.requestId===key);
+  const allocation=(state.collectionAllocations||[]).find(x=>x.entryId===entry?.id);
+  if(prior.reason!==reason||entry?.received!==amount||amount>0&&allocation?.heldPurpose!==heldPurpose||amount===0&&entry)throw Error('この受取は異なる内容で訂正済みです');
+  return {entry:entry||null,applied:sum(allocation?.parts?.map(x=>x.amount)||[]),held:allocation?.held||0};
+ }
+ if(amount===original.received)throw Error('受取額が変わっていません。充当先だけを変える場合は受取済み現金の使い道を変更してください');
+ const oldAllocation=(state.collectionAllocations||[]).find(x=>x.entryId===entryId);
+ if((oldAllocation?.parts?.length||0)>1)throw Error('複数の請求に充当済みです。各請求への訂正後の金額を確認してください');
+ if(original.itemId&&oldAllocation?.parts?.length===1&&oldAllocation.parts[0].itemId!==original.itemId)throw Error('元の受取と充当先が一致しません');
+ if((state.collectionEntries||[]).some(x=>x.sourceReceiptId===entryId&&x.received<0&&
+  !(state.collectionCorrections||[]).some(c=>c.kind==='collectionEntries'&&c.targetId===x.id)))throw Error('この受取から実際に返金済みです。返金履歴と訂正額を先に照合してください');
+ const targetId=original.itemId||oldAllocation?.parts?.length===1&&oldAllocation.parts[0].itemId||null;
+ correctCollectionRecord(state,'collectionEntries',entryId,reason);
+ if(!amount)return {entry:null,applied:0,held:0};
+ const target=targetId&&collectionDueItems(state,original.roundId,original.buyerId).items.find(x=>x.id===targetId);
+ if(targetId&&!target)throw Error('元の請求先が見つかりません。訂正内容を確認してください');
+ const applied=target?Math.min(amount,target.balance):0;
+ // This is a replacement fact for the corrected receipt, not a new receipt
+ // action: do not resolve unrelated pending cases or infer another claim.
+ const entry={id:uid(),roundId:original.roundId,buyerId:original.buyerId,date:original.date,
+  received:amount,adjustment:0,note:`元の受取額を訂正：${reason}`,reason,requestId:key};
+ state.collectionEntries.push(entry);
+ allocateReceivedCash(state,entry.id,applied?[{itemId:targetId,amount:applied}]:[],
+  {heldPurpose,reason:`元の受取額を訂正：${reason}`,requestId:requestId||`allocation:${key}`});
+ return {entry,applied,held:amount-applied};
+}
 export function collectionCashLedger(state,roundId,buyerId){
  const target=state.rounds.find(r=>r.id===roundId);
  if(!target)throw Error('注文回を確認してください');
