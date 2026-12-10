@@ -80,8 +80,13 @@ export function collectionCashView(state,roundId,buyerId){
  const scope=new Set(state.rounds.filter(r=>(r.test===target.test||r.collectionLive)&&
   (!boundary||r.date>boundary.date||r.date===boundary.date&&r.id>=boundary.id)).map(r=>r.id));
  const ledger=collectionCashLedger(state,roundId,buyerId);
- const receipts=ledger.receipts.filter(x=>scope.has(x.entry.roundId));
- const history=ledger.receipts.filter(x=>!scope.has(x.entry.roundId));
+ // An earlier round with a carry can stay open for another person. Cash this
+ // buyer received before the selected delivery is still historical for this
+ // screen. Receipts recorded later for an old claim remain in the work view.
+ const inWork=x=>scope.has(x.entry.roundId)&&(
+  state.rounds.find(r=>r.id===x.entry.roundId)?.date>=target.date||x.entry.date>=target.date);
+ const receipts=ledger.receipts.filter(inWork);
+ const history=ledger.receipts.filter(x=>!inWork(x));
  const due=collectionDueItems(state,roundId,buyerId);
  const receiptById=new Map(ledger.receipts.map(x=>[x.entry.id,x]));
  const breakdown=rounds.slice(start).map(r=>{
