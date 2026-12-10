@@ -541,7 +541,9 @@ export function collections(s, from, to, roundId = null, includeTest = false) {
 // round invoice, not a second charge. Opening balances have no invented order.
 export function effectiveCollectionState(s){
   const corrected=(key)=>(s[key]||[]).filter(x=>!(s.collectionCorrections||[]).some(c=>c.kind===key&&c.targetId===x.id));
-  return {...s,collectionEntries:corrected('collectionEntries'),collectionReconciliations:corrected('collectionReconciliations')};
+  const canceledClaims=new Set((s.receivableCorrections||[]).map(x=>x.targetId));
+  return {...s,collectionEntries:corrected('collectionEntries'),collectionReconciliations:corrected('collectionReconciliations'),
+    receivableItems:(s.receivableItems||[]).filter(x=>!canceledClaims.has(x.id))};
 }
 export function collectionDueItems(s, roundId, buyerId) {
   s=effectiveCollectionState(s);
