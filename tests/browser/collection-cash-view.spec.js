@@ -45,7 +45,7 @@ test('佐々木型：9月の受取を別に置き、10月16日の預かり50円�
  oct.orders.asano={name:'浅野',quantities:{brown:1}};
  const old=receipt(state,sep,'hori',1070);
  state.collectionAllocations=[{id:'allocation',entryId:old.id,roundId:sep.id,buyerId:'hori',parts:[{itemId:`round:${sep.id}:hori`,amount:1020},{itemId:`round:${oct.id}:hori`,amount:50}],held:0,heldPurpose:'credit',reason:'預かり充当'}];
- receipt(state,oct,'hori',1170,`round:${oct.id}:hori`);
+ receipt(state,oct,'hori',1170,`round:${oct.id}:hori`).date='2026-12-10';
  validate(state);await backend(context,{state,revision:0});await login(page);
  const row=await open(page,'hori');
  const breakdown=row.locator('.cash-breakdown');
