@@ -607,6 +607,15 @@ export function collectionDueItems(s, roundId, buyerId) {
     }
     const application=(s.collectionAllocations||[]).find(x=>x.entryId===entry.id);
     if(application){
+      // An old "already paid" confirmation may predate an actual receipt
+      // allocated to the very same invoice. Neither record authorizes moving
+      // that cash to another claim; surface the overlap for correction.
+      if(reconcile.some(x=>x.roundId===entry.roundId&&application.parts.some(p=>p.itemId===`round:${x.roundId}:${buyerId}`))){
+        unallocated+=entry.received;
+        conflicted+=entry.received;
+        unallocatedEntryIds.push(entry.id);
+        continue;
+      }
       for(const part of application.parts){
         const chosen=items.find(x=>x.id===part.itemId);
         if(chosen) apply(entry,chosen,part.amount);

@@ -58,6 +58,24 @@ test('旧精算済み記録と同じ回の現金受取を二重充当せず、�
   validate(s);
 });
 
+test('支払済み確認と同じ請求への明示充当が重複しても、古い未収を消さず要確認にする',()=>{
+  const s=initialState(),sep=newRound(s,'2026-09-11',false),later=newRound(s,'2026-10-30',true);
+  s.rounds.push(sep,later);sep.collectionLive=true;
+  sep.orders.hori={name:'堀',quantities:{brown:1}};
+  sep.products.find(p=>p.id==='brown').price=600;
+  s.receivableItems.push({id:'july',kind:'opening',buyerId:'hori',date:'2026-07-24',amount:700,reason:'未払い / 未受取',note:'旧未収'});
+  s.collectionReconciliations.push({id:'paid',roundId:sep.id,buyerId:'hori',amount:600,note:'当時の精算確認'});
+  s.collectionEntries.push({id:'cash',roundId:sep.id,buyerId:'hori',date:'2026-10-23',received:600,adjustment:0,reason:'一部しか受け取っていない',note:'受取'});
+  (s.collectionAllocations??=[]).push({id:'allocation',entryId:'cash',roundId:sep.id,buyerId:'hori',parts:[{itemId:`round:${sep.id}:hori`,amount:600}],held:0,heldPurpose:'credit',reason:'記録済み'});
+  const due=collectionDueItems(s,later.id,'hori');
+  assert.equal(due.items.find(x=>x.id==='july').balance,700);
+  assert.equal(due.items.find(x=>x.roundId===sep.id).balance,0);
+  assert.equal(due.unallocated,600);
+  assert.equal(due.conflicted,600);
+  assert.equal(due.appliedByReceipt.cash,undefined);
+  validate(s);
+});
+
 test('対象を指定した受取後に請求を減額しても、余りを別の未収に使わない',()=>{
   const s=initialState(),old=newRound(s,'2026-09-11',false),r=newRound(s,'2026-10-16',true),next=newRound(s,'2026-10-30',true);
   s.rounds.push(old,r,next);old.collectionLive=true;
