@@ -138,7 +138,7 @@ export function Orders() {
 function Round({ round: r, initialTab = null, snackFocus, onOpenSnack, back }) {
   const { state, save, notify, revision } = useApp();
   const progress=roundProgress(state,r);
-  const [closing,setClosing]=useState(false),[activityLimit,setActivityLimit]=useState(5);
+  const [closing,setClosing]=useState(false),[activityLimit,setActivityLimit]=useState(3);
   const [recent,setRecent]=useState(null);
   useEffect(()=>{
     let active=true;
