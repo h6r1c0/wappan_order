@@ -3056,6 +3056,15 @@ main[data-page='集計'] .hero progress::-moz-progress-bar {background:#f4c84b;}
 .cash-totals {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;}
 .cash-totals div {min-width:0;}.cash-totals dt{font-size:13px;}.cash-totals dd{margin:0;font-weight:700;font-size:19px;}
 .receipt-cash summary {cursor:pointer;padding:10px 0;overflow-wrap:anywhere;}
+.cash-breakdown {margin:10px 0;border-top:1px solid #e7d6d9;}
+.cash-breakdown > summary,.cash-history > summary {font-size:.9rem;font-weight:700;}
+.cash-breakdown-round {padding:2px 0 8px;}
+.cash-breakdown-round > strong {font-size:.9rem;}
+.cash-breakdown-round dl {margin:4px 0;display:grid;gap:2px;}
+.cash-breakdown-round dl > div {display:flex;justify-content:space-between;gap:8px;font-size:.85rem;}
+.cash-breakdown-round dd {margin:0;font-weight:700;white-space:nowrap;}
+.cash-history {margin-top:10px;border-top:1px solid #e7d6d9;font-size:.82rem;}
+.cash-history > div {padding:4px 0;border-top:1px solid #f0e5e6;}
 .external-batch {margin:12px 0;}.external-batch-row{padding:12px 0;border-bottom:1px solid #d7dfda;}
 .round-chart-plot svg g[role='button']{cursor:pointer;outline:none;}
 .round-chart-plot svg g[role='button']:focus-visible circle:last-child{stroke:#d1841f;stroke-width:4;}

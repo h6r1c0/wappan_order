@@ -44,6 +44,17 @@ export function checkRequest(request,ledger){
   const referenced=target.ledgerRef===target.id&&target.ledgerDigest===ledgerDigest(row);
   if(!inline&&!referenced)errors.push(`${target.id}: 元の意図・受入条件の欠落または不一致`);
  }
+ if(request.related!=null){
+  if(!Array.isArray(request.related))errors.push('関連する既存IDは配列にしてください');
+  else{
+   const related=new Set();
+   for(const item of request.related){
+    if(!rows.some(x=>x[0]===item.id)||ids.has(item.id)||related.has(item.id)||!String(item.reason||'').trim())
+      errors.push(`${item.id}: 関連IDの根拠または参照が不正`);
+    related.add(item.id);
+   }
+  }
+ }
  if(!Array.isArray(request.deferred))errors.push('依頼記録: 対象外IDと理由・継続先のリストが必要です');
  for(const item of request.deferred||[])if(!rows.some(x=>x[0]===item.id)||ids.has(item.id)||!item.reason||!item.next)errors.push(`${item.id}: 対象外の理由・継続先が不正`);
  return errors;

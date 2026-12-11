@@ -1,4 +1,5 @@
 import {collectionDueItems,effectiveCollectionState,uid,integer,today} from './domain.js';
+import {roundProgress} from './round-progress.js';
 import {receiveCollection,correctCollectionRecord} from './collection-workflow.js';
 import {equalValue} from './structural-equality.js';
 const sum=xs=>xs.reduce((n,x)=>n+x,0);
@@ -58,6 +59,58 @@ export function collectionCashLedger(state,roundId,buyerId){
   remaining:Math.max(0,sum(receipts.map(x=>x.remaining))-sum(refunds.filter(x=>!x.sourceReceiptId).map(x=>-x.received))),
   availableForAllocation:sum(receipts.filter(x=>x.allocation?.heldPurpose!=='refund-pending').map(x=>x.remaining)),
   unlinkedRefund,claims:due.items.filter(x=>x.balance>0),latestRoundId:latest.id};
+}
+// Only the collection work since the last completely settled round belongs
+// in the everyday cash total. Keep the full ledger for accounting and edits.
+export function collectionCashView(state,roundId,buyerId){
+ const target=state.rounds.find(r=>r.id===roundId);
+ if(!target)throw Error('注文回を確認してください');
+ const rounds=state.rounds.filter(r=>(r.test===target.test||r.collectionLive)&&
+  (r.date<target.date||r.date===target.date&&r.id<=target.id))
+  .sort((a,b)=>a.date.localeCompare(b.date)||a.id.localeCompare(b.id));
+ const earlier=rounds.slice(0,-1);
+ let start=0;
+ for(let i=0;i<earlier.length;i++){
+  const progress=roundProgress(state,earlier[i]);
+  if(progress.status==='完了'&&!progress.carry&&progress.due.total===0)start=i+1;
+ }
+ const boundary=rounds[start];
+ // A later screen can record cash for an older claim. Keep that receipt
+ // available when opening the older round, including unresolved cash.
+ const scope=new Set(state.rounds.filter(r=>(r.test===target.test||r.collectionLive)&&
+  (!boundary||r.date>boundary.date||r.date===boundary.date&&r.id>=boundary.id)).map(r=>r.id));
+ const ledger=collectionCashLedger(state,roundId,buyerId);
+ // An earlier round with a carry can stay open for another person. Cash this
+ // buyer received before the selected delivery is still historical for this
+ // screen. Receipts recorded later for an old claim remain in the work view.
+ const inWork=x=>scope.has(x.entry.roundId)&&(
+  state.rounds.find(r=>r.id===x.entry.roundId)?.date>=target.date||x.entry.date>=target.date);
+ const receipts=ledger.receipts.filter(inWork);
+ const history=ledger.receipts.filter(x=>!inWork(x));
+ const due=collectionDueItems(state,roundId,buyerId);
+ const receiptById=new Map(ledger.receipts.map(x=>[x.entry.id,x]));
+ const breakdown=rounds.slice(start).map(r=>{
+  const items=due.items.filter(x=>x.roundId===r.id&&x.kind!=='refund');
+  const itemIds=new Set(items.map(x=>x.id));
+  let priorCredit=0,cashApplied=0;
+  for(const [entryId,parts] of Object.entries(due.appliedByReceipt||{})){
+   const receipt=receiptById.get(entryId);
+   if(!receipt)continue;
+   const amount=sum(parts.filter(p=>itemIds.has(p.itemId)).map(p=>p.amount));
+   if(!amount)continue;
+   const origin=state.rounds.find(x=>x.id===receipt.entry.roundId);
+   if(origin&&(origin.date<r.date||origin.date===r.date&&origin.id<r.id))priorCredit+=amount;
+   else cashApplied+=amount;
+  }
+  const total=sum(items.map(x=>x.amount)),unpaid=sum(items.map(x=>x.balance));
+  const snackFor=(billing)=>sum((billing?.household||[]).filter(x=>x.buyerId===buyerId).map(x=>x.qty*x.unitPrice));
+  const correction=sum((state.events||[]).filter(x=>x.roundId===r.id&&x.billingHistory?.length)
+   .map(x=>snackFor(x.billing)-snackFor(x.billingHistory[0].billing)));
+  return {roundId:r.id,date:r.date,total,correction,priorCredit,cashApplied,unpaid,
+   otherApplied:Math.max(0,total-priorCredit-cashApplied-unpaid)};
+ }).filter(x=>x.total>0);
+ return {ledger,receipts,history,breakdown,received:sum(receipts.map(x=>x.entry.received)),
+  allocated:sum(receipts.map(x=>x.allocated))};
 }
 // The cash fact and its unambiguous destination are saved in one workspace
 // revision. Other receipts retain the existing explicit allocation workflow.

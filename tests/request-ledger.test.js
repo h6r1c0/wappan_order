@@ -58,6 +58,14 @@ test('対象外は理由と継続先を必須にする',()=>{
  const r=copy();r.targets=r.targets.filter(x=>x.id!=='WAP-0002');r.deferred=[{id:'WAP-0002'}];assert.notDeepEqual(checkRequest(r,ledger),[]);
  r.deferred[0]={id:'WAP-0002',reason:'今回台帳のみ',next:'同じ台帳で実機確認待ち'};assert.deepEqual(checkRequest(r,ledger),[]);
 });
+test('再指摘で関連する既存要望IDを残し、存在しないIDや根拠なしを拒否する',()=>{
+ const r=JSON.parse(readFileSync(new URL('../docs/requests/collection-cash-view-20261211.json',import.meta.url),'utf8'));
+ assert.deepEqual(checkRequest(r,currentLedger),[]);
+ const missing=structuredClone(r);missing.related[0].id='WAP-9999';
+ assert.match(checkRequest(missing,currentLedger).join('\n'),/関連ID/);
+ const unclear=structuredClone(r);unclear.related[0].reason='';
+ assert.match(checkRequest(unclear,currentLedger).join('\n'),/関連ID/);
+});
 test('訂正・撤回で欠番があっても既存IDを振り直さない',()=>{
  const gapped=ledger.replace(/^\| WAP-0010 \|.*\n/m,'');assert.deepEqual(checkLedger(gapped),[]);
 });
