@@ -63,7 +63,7 @@ export async function renderSupplierPdf(template,plan,settings,date,{fontBytes,n
   const doc=await PDFDocument.load(fromBase64(template.pdf));doc.registerFontkit(fontkit);
   // pdf-lib's fontkit subsetting drops some Japanese glyphs in rendered PDFs.
   // Trim the TTF first, then embed that small complete font without subsetting.
-  const writing=[settings.customer,settings.greeting,notice,date,orderDate,'0123456789/-：　（）日月火水木金土曜個入り通信欄・追加注文の内容納品発注',...plan.notes,...plan.placements.map(x=>x.packCorrection||'')].join('');
+  const writing=[settings.customer,settings.addressee||'',settings.greeting,notice,date,orderDate,'0123456789/-：　（）日月火水木金土曜個入り通信欄・追加注文の内容納品発注',...plan.notes,...plan.placements.map(x=>x.packCorrection||'')].join('');
   const codes=[...new Set([...writing].map(c=>c.codePointAt(0)))];
   const reduced=createFont(fontBytes,{type:'ttf',subset:codes});
   const font=await doc.embedFont(reduced.write({type:'ttf'}),{subset:false});
@@ -77,6 +77,9 @@ export async function renderSupplierPdf(template,plan,settings,date,{fontBytes,n
     fit(String(Number(date.slice(8))),530,32,18,8);
     fit('日月火水木金土'[new Date(`${date}T00:00:00Z`).getUTCDay()],588,32,18,8);
   }else{
+    // The sweets form is addressed to the nursery in print. The handwritten
+    // supplier addressee in the sample belongs in the clear band above it.
+    if(settings.addressee)fit(settings.addressee,40,68,300,9);
     fit(`納品 ${date.replaceAll('-','/')}　${settings.customer}`,40,155,w-80,9);
     if(orderDate)fit(`発注日 ${orderDate.replaceAll('-','/')}`,300,155,150,9);
   }

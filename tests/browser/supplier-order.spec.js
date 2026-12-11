@@ -1,9 +1,10 @@
 import {test,expect} from '@playwright/test';
 import {PDFDocument} from 'pdf-lib';
-import {initialState,newRound} from '../../src/domain.js';
+import {initialState,newRound,today} from '../../src/domain.js';
+import {offsetDate} from '../../src/supplier-order.js';
 
-async function setup(page,context){
-  const s=initialState();const r=newRound(s,'2026-11-27',true);s.rounds.push(r);
+async function setup(page,context,deliveryDate='2026-11-27'){
+  const s=initialState();const r=newRound(s,deliveryDate,true);s.rounds.push(r);
   r.orders.hori={name:'ホリ',quantities:{walnut:2}};
   r.products.push({id:'walnut',name:'くるみパン 2個',category:'パン',price:240,cost:180});
   const pdf=await PDFDocument.create(),sheet=pdf.addPage([841.89,595.28]);
@@ -21,6 +22,13 @@ async function setup(page,context){
   await page.goto('/');await page.getByLabel('メールアドレス',{exact:true}).fill('staff@example.test');await page.getByLabel('パスワード',{exact:true}).fill('password123');await page.getByRole('button',{name:'ログイン',exact:true}).click();
   await page.locator('.round-list-item').first().click();return shared;
 }
+test('園内締切が近い日は、案内文を開かなくても静かな通知が見える',async({page,context})=>{
+  await setup(page,context,offsetDate(today(),16));
+  await page.locator('.stage-1 > .stage-trigger').click();
+  const alert=page.locator('.supplier-guide-due');
+  await expect(alert).toContainText('焼き菓子の園内締切');
+  await expect(page.locator('.supplier-work')).not.toHaveAttribute('open',/.*/);
+});
 for(const width of [320,375,430])test(`${width}px：案内文と発注書・ラベル設定を省スペースで操作`,async({page,context})=>{
   await page.setViewportSize({width,height:812});const shared=await setup(page,context);
   await page.locator('.stage-1 > .stage-trigger').click();

@@ -3,6 +3,7 @@ import {useApp,Button,Field,copyText} from './ui.jsx';
 import {deadlines,guideText,supplierSettings,neededLines,planDispatch,recordDispatch,acceptDispatchCorrection,shortDate,validDate,supplierTemplateAvailable} from './supplier-order.js';
 import {today} from './domain.js';
 import {extractTemplate,renderSupplierPdf,toBase64} from './supplier-pdf.js';
+import './supplier-order.css';
 
 function CompactSettings(){
   const {state,save,notify}=useApp();
@@ -30,11 +31,13 @@ export function OrderGuide({round}){
   const auto=useMemo(()=>rounds.length?guideText(rounds,settings):'', [JSON.stringify(rounds.map(r=>[r.id,r.date,r.orderDeadlines])),JSON.stringify(settings)]);
   const text=custom||`${auto}${notice.trim()?`\n\n${notice.trim()}`:''}`;
   const setDate=(key,value)=>setSchedule({...schedule,[key]:value});
-  return <details className="supplier-work"><summary>注文募集の案内文を作る</summary>
+  const upcoming=new Date(Date.parse(`${today()}T00:00:00Z`)+3*86400000).toISOString().slice(0,10);
+  const near=[['焼き菓子',deadlines(round,settings).sweets],['パン',deadlines(round,settings).bread]]
+    .filter(([,date])=>date>=today()&&date<=upcoming);
+  return <>{near.length>0&&<div className="supplier-guide-due">{near.map(([label,date])=><small className="supplier-due" key={label}>{label}の園内締切 {shortDate(date)}が近づいています。</small>)}</div>}<details className="supplier-work"><summary>注文募集の案内文を作る</summary>
     <CompactSettings/>
     {state.rounds.filter(r=>r.test===round.test&&r.date!==round.date).length>0&&<details><summary>複数の納品日をまとめる</summary>{state.rounds.filter(r=>r.test===round.test).sort((a,b)=>a.date.localeCompare(b.date)).map(r=><label key={r.id} className="supplier-round-choice"><input type="checkbox" checked={selected.includes(r.id)} disabled={r.id===round.id} onChange={e=>setSelected(e.target.checked?[...selected,r.id]:selected.filter(x=>x!==r.id))}/>{shortDate(r.date)}着</label>)}</details>}
     <div className="supplier-deadline-short">園内注文〆切：焼き菓子 {shortDate(deadlines(round,settings).sweets)} ／ パン {shortDate(deadlines(round,settings).bread)}<br/>わっぱんへ発注：焼き菓子 {shortDate(deadlines(round,settings).supplierSweets)} ／ パン {shortDate(deadlines(round,settings).supplierBread)} <button type="button" className="text-action" onClick={()=>{setSchedule(deadlines(round,settings));setEditing(!editing);}}>変更</button></div>
-    {[['焼き菓子',deadlines(round,settings).sweets],['パン',deadlines(round,settings).bread]].filter(([,date])=>date>=today()&&date<=new Date(Date.parse(`${today()}T00:00:00Z`)+3*86400000).toISOString().slice(0,10)).map(([label,date])=><small className="supplier-due" key={label}>{label}の園内締切 {shortDate(date)}が近づいています。</small>)}
     {editing&&<div className="supplier-setting-editor"><Field label="焼き菓子の園内締切"><input type="date" value={schedule.sweets} onChange={e=>setDate('sweets',e.target.value)}/></Field><Field label="パンの園内締切"><input type="date" value={schedule.bread} onChange={e=>setDate('bread',e.target.value)}/></Field>
       {schedule.exceptions.map((x,i)=><div key={i} className="supplier-exception"><Field label="別締切の対象"><input value={x.label} onChange={e=>setSchedule({...schedule,exceptions:schedule.exceptions.map((v,j)=>j===i?{...v,label:e.target.value}:v)})}/></Field><Field label="園内締切"><input type="date" value={x.date} onChange={e=>setSchedule({...schedule,exceptions:schedule.exceptions.map((v,j)=>j===i?{...v,date:e.target.value}:v)})}/></Field><Field label="別のわっぱん発注期限（必要な場合だけ）"><input type="date" value={x.supplierDate||''} onChange={e=>setSchedule({...schedule,exceptions:schedule.exceptions.map((v,j)=>j===i?{...v,supplierDate:e.target.value}:v)})}/></Field><button type="button" className="text-action" onClick={()=>setSchedule({...schedule,exceptions:schedule.exceptions.filter((_,j)=>i!==j)})}>削除</button></div>)}
       <button type="button" className="text-action" onClick={()=>setSchedule({...schedule,exceptions:[...schedule.exceptions,{label:'',date:''}]})}>別の締切を追加</button>
@@ -47,7 +50,7 @@ export function OrderGuide({round}){
     <Field label="LINEへ送る文章"><textarea rows="10" value={text} onChange={e=>setCustom(e.target.value)}/></Field>
     {custom&&<button type="button" className="text-action" onClick={()=>setCustom('')}>自動文に戻す</button>}
     <Button onClick={async()=>{try{await copyText(text);notify('案内文をコピーしました');}catch{notify('コピーできませんでした');}}}>案内文をコピー</Button>
-  </details>;
+  </details></>;
 }
 
 export function SupplierOrder({round}){

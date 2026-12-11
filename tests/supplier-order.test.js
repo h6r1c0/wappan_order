@@ -4,6 +4,7 @@ import {initialState} from '../src/domain.js';
 import {defaultDeadlines,deadlines,guideText,neededLines,planDispatch,recordDispatch,acceptDispatchCorrection,rememberProductSourceTemplate,supplierTemplateAvailable} from '../src/supplier-order.js';
 import {renderSupplierPdf,toBase64} from '../src/supplier-pdf.js';
 import {PDFDocument} from 'pdf-lib';
+import {getDocument} from 'pdfjs-dist/legacy/build/pdf.mjs';
 import fs from 'node:fs/promises';
 
 const state=()=>{
@@ -93,8 +94,11 @@ test('菓子用紙では短い挨拶だけのために別紙を増やさず、�
  const sheet={id:'sweets-synthetic',name:'隔離用紙.pdf',month:'',kind:'sweets',pdf:toBase64(await source.save()),rows:[{id:'cookie-row',name:'F.T.エスプレッソクッキー',y:385,qtyX:503,kind:'sweets'}]};
  const s=state(),r=s.rounds[0],plan=planDispatch(s,r,sheet,['cookie']);
  const options={fontBytes:await fs.readFile('src/assets/fonts/NotoSansJP-Regular.ttf')};
- const short=await renderSupplierPdf(sheet,plan,{customer:'おひさま保育園 父母の会',greeting:'いつもありがとうございます。'},r.date,options);
+ const short=await renderSupplierPdf(sheet,plan,{customer:'おひさま保育園 父母の会',addressee:'わっぱん ご担当者様',greeting:'いつもありがとうございます。'},r.date,options);
  assert.equal((await PDFDocument.load(short)).getPageCount(),1);
+ const rendered=await getDocument({data:new Uint8Array(short)}).promise;
+ const text=(await (await rendered.getPage(1)).getTextContent()).items.map(x=>x.str).join('');
+ assert.match(text,/わっぱん ご担当者様/);
  const long=await renderSupplierPdf(sheet,plan,{customer:'おひさま保育園 父母の会',greeting:'いつもありがとうございます。'},r.date,{...options,notice:'追加の連絡事項です。'.repeat(100)});
  assert.equal((await PDFDocument.load(long)).getPageCount(),2);
 });
