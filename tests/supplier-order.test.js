@@ -29,6 +29,14 @@ test('商品表PDFから同じ元用紙を一度だけ保存し、冬期だけ�
  rememberProductSourceTemplate(s,bread,'2026-11');
  assert.equal(supplierTemplateAvailable(s.supplierTemplates[1],'2026-12'),false);
 });
+test('期限外の菓子用紙は選択状態が残っても発注計算を止め、対象月の用紙は使える',()=>{
+ const s=state(),r=s.rounds[0];
+ const winter={id:'winter',kind:'sweets',month:'',validFrom:'2026-11',validTo:'2027-04',pdf:'winter-original',rows:[]};
+ const snapshot=structuredClone(s);
+ assert.doesNotThrow(()=>planDispatch(s,r,winter,['cookie']));
+ assert.throws(()=>planDispatch(s,{...r,date:'2027-05-14'},winter,['cookie']),/対象期間と納品月/);
+ assert.deepEqual(s,snapshot);
+});
 test('11月と12月の通常締切・例外・曜日を納品日から算出',()=>{
   assert.deepEqual(defaultDeadlines('2026-11-27'),{sweets:'2026-11-11',bread:'2026-11-18',supplierSweets:'2026-11-13',supplierBread:'2026-11-20',exceptions:[]});
   assert.equal(defaultDeadlines('2026-12-11').sweets,'2026-11-25');
