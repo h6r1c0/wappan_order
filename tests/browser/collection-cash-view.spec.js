@@ -82,3 +82,19 @@ test('通常の受取は要約だけを表示し、詳細な充当操作は必�
  await record.locator('summary').click();
  await expect(record.getByRole('button',{name:'この現金を請求へ充当・残額を指定'})).toBeVisible();
 });
+test('精算済み過去回の預かりは今回の受取に含めず、同じ画面から充当できる',async({page,context})=>{
+ const {state,sep,later}=rounds();bill(sep,'hori',100);bill(later,'hori',80);
+ const old=receipt(state,sep,'hori',150);
+ state.collectionAllocations=[{id:'old-allocation',entryId:old.id,roundId:sep.id,buyerId:'hori',parts:[{itemId:`round:${sep.id}:hori`,amount:100}],held:50,heldPurpose:'credit',reason:'余剰を預かる'}];
+ validate(state);await backend(context,{state,revision:0});await login(page);
+ const row=await open(page,'hori');
+ await expect(row.locator('.cash-totals')).toContainText('今回扱う注文回の受取0円');
+ await expect(row.locator('.cash-totals')).toContainText('未充当・預かり50円');
+ const pending=row.locator('.receipt-cash > details').filter({hasText:'過去の受取（今回合計の対象外）'});
+ await expect(pending).toHaveAttribute('open',/.*/);
+ await pending.getByRole('button',{name:'この現金を請求へ充当・残額を指定'}).click();
+ await expect(row.locator('.fact-confirmation')).toContainText('2026-10-30の請求へ充当');
+ await page.reload();
+ const reloaded=await open(page,'hori');
+ await expect(reloaded.locator('.cash-totals')).toContainText('未充当・預かり50円');
+});

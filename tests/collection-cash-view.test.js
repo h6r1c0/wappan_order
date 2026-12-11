@@ -96,3 +96,15 @@ test('通常受取は内訳を増やさず、返金待ちと年次集計・保�
  assert.deepEqual(s,before);assert.deepEqual(report(s,'2026-01-01','2026-12-31',2026),year);
  assert.equal(paid.received,100);
 });
+test('精算済み回の未解決預かりは今回の現金合計に入れず、充当可能な原本として残す',()=>{
+ const {s,sep,later}=fixture();
+ charge(sep,'hori',100);charge(later,'hori',80);
+ const old=cash(s,sep,'hori',150);
+ allocateReceivedCash(s,old.id,[{itemId:`round:${sep.id}:hori`,amount:100}],{heldPurpose:'credit'});
+ assert.equal(roundProgress(s,sep).status,'完了');
+ const view=collectionCashView(s,later.id,'hori');
+ assert.equal(view.received,0);
+ assert.equal(view.ledger.remaining,50);
+ assert.equal(view.history.find(x=>x.entry.id===old.id)?.remaining,50);
+ validate(s);
+});
