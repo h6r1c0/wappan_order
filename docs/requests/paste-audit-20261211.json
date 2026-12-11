@@ -1,0 +1,28 @@
+{
+  "source": "2026-12-11 後継Workへの全面監査継続指示と既存要望台帳",
+  "purpose": "WAP-0014〜0017の保存・重複防止・保留表示・包装候補について、目的・コード・試験・実機条件を分けて監査し、未確認を完了扱いしない。",
+  "targets": [
+    {
+      "id": "WAP-0014",
+      "ledgerRef": "WAP-0014",
+      "ledgerDigest": "74408d0e85dcd43ee92fcd10d2539bfab871ee080374b49737ad6db2bfa88209"
+    },
+    {
+      "id": "WAP-0015",
+      "ledgerRef": "WAP-0015",
+      "ledgerDigest": "ad8ee1be9f6442b4bf8d48a2f3e77773be2cb10120d3d3e3802c9250704f8239"
+    },
+    {
+      "id": "WAP-0016",
+      "ledgerRef": "WAP-0016",
+      "ledgerDigest": "c3095588557d97d944a67352aed21ef0f6fbb13d0ca90071d7984da42207f811"
+    },
+    {
+      "id": "WAP-0017",
+      "ledgerRef": "WAP-0017",
+      "ledgerDigest": "b719e81f294bfaa8ea612e8aa2cf595f18188dda1fc49bb795585755ad191524"
+    }
+  ],
+  "related": [],
+  "deferred": []
+}
