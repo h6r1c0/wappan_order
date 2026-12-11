@@ -50,6 +50,7 @@ export function neededLines(state,round){
 export function planDispatch(state,round,template,selectedIds=null,mappingOverrides={}){
   if(!template||!Array.isArray(template.rows)||!template.pdf)throw Error('この納品日に使う注文書PDFを選んでください');
   if(template.month&&template.month!==round.date.slice(0,7)&&template.kind==='bread')throw Error('注文書の対象月と納品月が一致しません');
+  if(!supplierTemplateAvailable(template,round.date.slice(0,7)))throw Error('注文書の対象期間と納品月が一致しません');
   const all=neededLines(state,round);
   const lines=all.filter(x=>selectedIds?selectedIds.includes(x.id):template.kind==='sweets'?round.products.find(p=>p.id===x.id)?.category==='焼き菓子':round.products.find(p=>p.id===x.id)?.category!=='焼き菓子');
   const issues=[],placements=[],notes=[];
