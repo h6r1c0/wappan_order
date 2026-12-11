@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
 import {PDFDocument,PDFName,decodePDFRawStream} from 'pdf-lib';
+import {getDocument} from 'pdfjs-dist/legacy/build/pdf.mjs';
 import {createPrintPdf} from '../src/print-pdf.js';
 import {sortingPages,salesPrintName,sortingPrintName} from '../src/print-prep.js';
 const font=await readFile(new URL('../src/assets/fonts/NotoSansJP-Regular.ttf',import.meta.url));
@@ -33,6 +34,21 @@ test('PDFの仕分けは16人・大枠混在を1枚、21人を2枚にし、空�
     assert.equal((await PDFDocument.load(bytes)).getPageCount(),count);
   }
   assert.equal((await PDFDocument.load(await createPrintPdf({kind:'sales',date:'2026-10-16',sales:[]},font))).getPageCount(),1);
+});
+
+test('個人仕分けの敬称はPDFに一度だけ付き、元の氏名とA4を保つ',async()=>{
+  const row={id:'buyer',name:'山﨑',lines:[{name:'くるみパン',qty:1}]};
+  const model={kind:'sorting',date:'2026-10-16',pages:sortingPages([row])};
+  const original=structuredClone(model);
+  const bytes=await createPrintPdf(model,font);
+  const doc=await PDFDocument.load(bytes);
+  assert.ok(Math.abs(doc.getPage(0).getWidth()-210*72/25.4)<.01);
+  assert.ok(Math.abs(doc.getPage(0).getHeight()-297*72/25.4)<.01);
+  const pdf=await getDocument({data:new Uint8Array(bytes)}).promise;
+  const content=(await (await pdf.getPage(1)).getTextContent()).items.map(item=>item.str).join('');
+  assert.match(content,/山﨑様/);
+  assert.doesNotMatch(content,/山﨑様様/);
+  assert.deepEqual(model,original);
 });
 
 test('販売記録の多数の下線は行の途中で切らず、次ページに続ける',async()=>{
