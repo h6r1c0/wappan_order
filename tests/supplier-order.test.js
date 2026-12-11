@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {initialState} from '../src/domain.js';
-import {defaultDeadlines,deadlines,guideText,neededLines,planDispatch,recordDispatch,acceptDispatchCorrection,rememberProductSourceTemplate,supplierTemplateAvailable} from '../src/supplier-order.js';
+import {defaultDeadlines,deadlines,guideText,neededLines,planDispatch,dispatchCautions,recordDispatch,acceptDispatchCorrection,rememberProductSourceTemplate,supplierTemplateAvailable} from '../src/supplier-order.js';
 import {renderSupplierPdf,toBase64} from '../src/supplier-pdf.js';
 import {PDFDocument} from 'pdf-lib';
 import {getDocument} from 'pdfjs-dist/legacy/build/pdf.mjs';
@@ -37,6 +37,30 @@ test('期限外の菓子用紙は選択状態が残っても発注計算を止�
  assert.throws(()=>planDispatch(s,{...r,date:'2027-05-14'},winter,['cookie']),/対象期間と納品月/);
  assert.deepEqual(s,snapshot);
 });
+test('用紙と異なる商品を選択状態から渡しても発注書へ混ぜない',()=>{
+ const s=state(),r=s.rounds[0];
+ const mismatch=planDispatch(s,r,template,['walnut-2','cookie']);
+ assert.deepEqual(mismatch.lines.map(x=>x.id),['walnut-2']);
+ assert.match(mismatch.issues.join(''),/商品と注文書の種類/);
+ const sweets={...template,kind:'sweets',month:'',rows:[template.rows[1]]};
+ const other=planDispatch(s,r,sweets,['cookie','walnut-2']);
+ assert.deepEqual(other.lines.map(x=>x.id),['cookie']);
+ assert.match(other.issues.join(''),/商品と注文書の種類/);
+});
+test('通常の初回発注は邪魔せず、期限超過・別締切・追加減数だけ受付未確認を示す',()=>{
+ const s=state(),r=s.rounds[0],settings={sweetsDays:16,breadDays:9,supplierSweetsDays:14,supplierBreadDays:7};
+ const initial=planDispatch(s,r,template,['walnut-2']);
+ assert.deepEqual(dispatchCautions(r,settings,initial,'2026-11-20'),[]);
+ assert.match(dispatchCautions(r,settings,initial,'2026-11-21').join(''),/パンの通常の仕入先期限.*受付可否/);
+ assert.doesNotMatch(dispatchCautions(r,settings,initial,'2026-11-21').join(''),/焼き菓子/);
+ const seasonal={...r,orderDeadlines:{exceptions:[{label:'季節限定',date:'2026-11-16'}]}};
+ assert.match(dispatchCautions(seasonal,settings,initial,'2026-11-20').join(''),/自動判定できません/);
+ recordDispatch(s,{id:'sent',roundId:r.id,lines:[{productId:'walnut-2',name:'くるみパン 2個入り',qty:2,orderedBefore:0}],pdf:'original',issues:[]});
+ r.orders.b.quantities['walnut-2']=3;
+ const added=planDispatch(s,r,template,['walnut-2']);
+ assert.match(dispatchCautions(r,settings,added,'2026-11-20').join(''),/追加・減数・取消の受付条件は未確認/);
+ assert.equal(s.supplierDispatches[0].acceptedAt,undefined);
+});
 test('11月と12月の通常締切・例外・曜日を納品日から算出',()=>{
   assert.deepEqual(defaultDeadlines('2026-11-27'),{sweets:'2026-11-11',bread:'2026-11-18',supplierSweets:'2026-11-13',supplierBread:'2026-11-20',exceptions:[]});
   assert.equal(defaultDeadlines('2026-12-11').sweets,'2026-11-25');
@@ -68,23 +92,24 @@ test('セットとバラを混ぜても同じ注文欄へ二重に書かない',
 });
 test('送付前は発注済みにならず、送付原本・追加数量・減数了承を保持',()=>{
   const s=state(),r=s.rounds[0];
-  const original=planDispatch(s,r,template,['cookie']);
+  const sweets={...template,id:'sweets',kind:'sweets',month:'',rows:[template.rows[1]]};
+  const original=planDispatch(s,r,sweets,['cookie']);
   assert.equal(neededLines(s,r).find(x=>x.id==='cookie').qty,5);
-  const sent={id:'sent1',roundId:r.id,templateId:template.id,templateName:template.name,sentAt:'2026-11-01T10:00:00Z',lines:original.lines.map(x=>({productId:x.id,name:x.name,qty:x.qty,orderedBefore:x.ordered})),pdf:'original',issues:[]};
+  const sent={id:'sent1',roundId:r.id,templateId:sweets.id,templateName:sweets.name,sentAt:'2026-11-01T10:00:00Z',lines:original.lines.map(x=>({productId:x.id,name:x.name,qty:x.qty,orderedBefore:x.ordered})),pdf:'original',issues:[]};
   recordDispatch(s,sent);assert.throws(()=>recordDispatch(s,sent),/送付済み/);
   assert.throws(()=>recordDispatch(s,{...sent,id:'other-device'}),/別の発注書/);
   assert.equal(neededLines(s,r).find(x=>x.id==='cookie'),undefined);
   r.orders.b.quantities.cookie=7;
-  const added=planDispatch(s,r,template,['cookie']);
+  const added=planDispatch(s,r,sweets,['cookie']);
   assert.equal(added.lines[0].qty,2);
   assert.match(added.notes.join(''),/先日注文.*5注文単位.*2注文単位.*合計7/);
   assert.equal(s.supplierDispatches[0].pdf,'original');
   r.orders.b.quantities.cookie=3;
-  const less=planDispatch(s,r,template,['cookie']);
+  const less=planDispatch(s,r,sweets,['cookie']);
   assert.equal(less.lines[0].qty,-2);
   recordDispatch(s,{...sent,id:'less',lines:less.lines.map(x=>({productId:x.id,name:x.name,qty:x.qty,orderedBefore:x.ordered}))});
   assert.equal(neededLines(s,r).find(x=>x.id==='cookie').qty,-2);
-  assert.match(planDispatch(s,r,template,['cookie']).issues.join(''),/回答を記録/);
+  assert.match(planDispatch(s,r,sweets,['cookie']).issues.join(''),/回答を記録/);
   acceptDispatchCorrection(s,'less');
   assert.equal(neededLines(s,r).find(x=>x.id==='cookie'),undefined);
 });
