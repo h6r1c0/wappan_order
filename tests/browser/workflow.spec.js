@@ -568,9 +568,11 @@ test('精算は納品と利益から判定し、操作履歴は控えめに展�
  await row.click();
  await expect(page.getByText('集金中',{exact:true})).toBeVisible();
  await expect(page.getByRole('button',{name:'精算完了を確認'})).toHaveCount(0);
- await page.locator('.round-activity summary').click();
  await expect(page.getByText('納品・仕入額を保存')).toBeVisible();
  await expect(page.getByText(/ログイン：staff@example.test/)).toBeVisible();
+ await expect(page.locator('.round-activity')).toHaveAttribute('open','');
+ await page.locator('.round-activity summary').click();
+ await expect(page.getByText('納品・仕入額を保存')).toBeHidden();
  for(const width of [320,375,430,1024]){
    await page.setViewportSize({width,height:812});
    expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
