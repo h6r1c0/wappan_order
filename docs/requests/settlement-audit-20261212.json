@@ -1,0 +1,28 @@
+{
+  "source": "2026-12-12 後継Workへの既存仕様全面監査継続指示と既存要望台帳",
+  "purpose": "精算・利益・状態・年度表示の目的と実装・試験・本人実機の差を照合し、未確認を完了扱いしない。",
+  "targets": [
+    {
+      "id": "WAP-0035",
+      "ledgerRef": "WAP-0035",
+      "ledgerDigest": "dcca3ac9e79eea58d4e232db4f2d79d65c42f3bb20fc2a1b53e21eeb95f76059"
+    },
+    {
+      "id": "WAP-0036",
+      "ledgerRef": "WAP-0036",
+      "ledgerDigest": "cd2be85aaa81cdcd1faa965842087857ceda91e5db55f212790e3466ac50870e"
+    },
+    {
+      "id": "WAP-0037",
+      "ledgerRef": "WAP-0037",
+      "ledgerDigest": "df4103d49f8ec8efa97461476dd0ec525f82dbe4d18bc8856fee644dabda7442"
+    },
+    {
+      "id": "WAP-0039",
+      "ledgerRef": "WAP-0039",
+      "ledgerDigest": "fe7be2dce78ea28736a313ee30feb5b7da8687dc657aa1d2ccd79e67b37dee40"
+    }
+  ],
+  "related": [],
+  "deferred": []
+}
