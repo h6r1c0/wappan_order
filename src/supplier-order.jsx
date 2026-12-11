@@ -1,6 +1,6 @@
 import React,{useEffect,useMemo,useState} from 'react';
 import {useApp,Button,Field,copyText} from './ui.jsx';
-import {deadlines,guideText,supplierSettings,neededLines,planDispatch,recordDispatch,acceptDispatchCorrection,shortDate,validDate,supplierTemplateAvailable} from './supplier-order.js';
+import {deadlines,guideText,supplierSettings,neededLines,planDispatch,dispatchCautions,recordDispatch,acceptDispatchCorrection,shortDate,validDate,supplierTemplateAvailable} from './supplier-order.js';
 import {today} from './domain.js';
 import {extractTemplate,renderSupplierPdf,toBase64} from './supplier-pdf.js';
 import './supplier-order.css';
@@ -18,7 +18,7 @@ function CompactSettings(){
       <Field label="案内の定型文（{連絡先}を使用できます）"><textarea rows="3" value={draft.notice} onChange={e=>setDraft({...draft,notice:e.target.value})}/></Field>
       <div className="supplier-setting-days"><Field label="焼き菓子：納品日の何日前"><input type="number" min="0" max="90" value={draft.sweetsDays} onChange={e=>setDraft({...draft,sweetsDays:Number(e.target.value)})}/></Field><Field label="パン：納品日の何日前"><input type="number" min="0" max="90" value={draft.breadDays} onChange={e=>setDraft({...draft,breadDays:Number(e.target.value)})}/></Field></div>
       <div className="supplier-setting-days"><Field label="わっぱんへの焼き菓子発注：納品日の何日前"><input type="number" min="0" max="90" value={draft.supplierSweetsDays} onChange={e=>setDraft({...draft,supplierSweetsDays:Number(e.target.value)})}/></Field><Field label="わっぱんへのパン発注：納品日の何日前"><input type="number" min="0" max="90" value={draft.supplierBreadDays} onChange={e=>setDraft({...draft,supplierBreadDays:Number(e.target.value)})}/></Field></div>
-      <small>通常は園内締切の2日後です。必要な注文回だけ個別に変更できます。</small>
+      <small>初期値は園内締切の2日後です。仕入先の条件に応じて個別に変更できます。</small>
       <Button onClick={async()=>{if(!draft.contact.trim()||!draft.customer.trim()||![draft.sweetsDays,draft.breadDays,draft.supplierSweetsDays,draft.supplierBreadDays].every(x=>Number.isSafeInteger(x)&&x>=0&&x<=90)){notify('連絡先・お客様名・締切日数を確認してください');return;}if(await save(s=>{s.supplierOrderSettings={...draft,contact:draft.contact.trim(),customer:draft.customer.trim()};},'発注の基本設定を変更'))setEditing(false);}}>基本設定を保存</Button>
     </div>}</div>;
 }
@@ -32,12 +32,12 @@ export function OrderGuide({round}){
   const text=custom||`${auto}${notice.trim()?`\n\n${notice.trim()}`:''}`;
   const setDate=(key,value)=>setSchedule({...schedule,[key]:value});
   const upcoming=new Date(Date.parse(`${today()}T00:00:00Z`)+3*86400000).toISOString().slice(0,10);
-  const near=[['焼き菓子',deadlines(round,settings).sweets],['パン',deadlines(round,settings).bread]]
+  const near=[['焼き菓子',deadlines(round,settings).sweets],['パン',deadlines(round,settings).bread],...deadlines(round,settings).exceptions.map(x=>[x.label,x.date])]
     .filter(([,date])=>date>=today()&&date<=upcoming);
   return <>{near.length>0&&<div className="supplier-guide-due">{near.map(([label,date])=><small className="supplier-due" key={label}>{label}の園内締切 {shortDate(date)}が近づいています。</small>)}</div>}<details className="supplier-work"><summary>注文募集の案内文を作る</summary>
     <CompactSettings/>
     {state.rounds.filter(r=>r.test===round.test&&r.date!==round.date).length>0&&<details><summary>複数の納品日をまとめる</summary>{state.rounds.filter(r=>r.test===round.test).sort((a,b)=>a.date.localeCompare(b.date)).map(r=><label key={r.id} className="supplier-round-choice"><input type="checkbox" checked={selected.includes(r.id)} disabled={r.id===round.id} onChange={e=>setSelected(e.target.checked?[...selected,r.id]:selected.filter(x=>x!==r.id))}/>{shortDate(r.date)}着</label>)}</details>}
-    <div className="supplier-deadline-short">園内注文〆切：焼き菓子 {shortDate(deadlines(round,settings).sweets)} ／ パン {shortDate(deadlines(round,settings).bread)}<br/>わっぱんへ発注：焼き菓子 {shortDate(deadlines(round,settings).supplierSweets)} ／ パン {shortDate(deadlines(round,settings).supplierBread)} <button type="button" className="text-action" onClick={()=>{setSchedule(deadlines(round,settings));setEditing(!editing);}}>変更</button></div>
+    <div className="supplier-deadline-short">園内注文〆切：焼き菓子 {shortDate(deadlines(round,settings).sweets)} ／ パン {shortDate(deadlines(round,settings).bread)}<br/>わっぱんへ発注（通常分）：焼き菓子 {shortDate(deadlines(round,settings).supplierSweets)} ／ パン {shortDate(deadlines(round,settings).supplierBread)} <button type="button" className="text-action" onClick={()=>{setSchedule(deadlines(round,settings));setEditing(!editing);}}>変更</button>{deadlines(round,settings).exceptions.map((x,i)=><small key={i}>{x.label}の仕入先期限：{x.supplierDate?shortDate(x.supplierDate):'要確認'}</small>)}</div>
     {editing&&<div className="supplier-setting-editor"><Field label="焼き菓子の園内締切"><input type="date" value={schedule.sweets} onChange={e=>setDate('sweets',e.target.value)}/></Field><Field label="パンの園内締切"><input type="date" value={schedule.bread} onChange={e=>setDate('bread',e.target.value)}/></Field>
       {schedule.exceptions.map((x,i)=><div key={i} className="supplier-exception"><Field label="別締切の対象"><input value={x.label} onChange={e=>setSchedule({...schedule,exceptions:schedule.exceptions.map((v,j)=>j===i?{...v,label:e.target.value}:v)})}/></Field><Field label="園内締切"><input type="date" value={x.date} onChange={e=>setSchedule({...schedule,exceptions:schedule.exceptions.map((v,j)=>j===i?{...v,date:e.target.value}:v)})}/></Field><Field label="別のわっぱん発注期限（必要な場合だけ）"><input type="date" value={x.supplierDate||''} onChange={e=>setSchedule({...schedule,exceptions:schedule.exceptions.map((v,j)=>j===i?{...v,supplierDate:e.target.value}:v)})}/></Field><button type="button" className="text-action" onClick={()=>setSchedule({...schedule,exceptions:schedule.exceptions.filter((_,j)=>i!==j)})}>削除</button></div>)}
       <button type="button" className="text-action" onClick={()=>setSchedule({...schedule,exceptions:[...schedule.exceptions,{label:'',date:''}]})}>別の締切を追加</button>
@@ -66,6 +66,7 @@ export function SupplierOrder({round}){
   const ids=selected??defaults;
   const activeTemplate=template?{...template,units:{...template.units,...units}}:null;
   const plan=template?planDispatch(state,round,activeTemplate,ids,{...template.mappings,...mappings}):null;
+  const cautions=dispatchCautions(round,supplierSettings(state),plan,today());
   const previous=(state.supplierDispatches||[]).filter(x=>x.roundId===round.id);
   const due=deadlines(round,supplierSettings(state));
   const upcoming=new Date(Date.parse(`${today()}T00:00:00Z`)+3*86400000).toISOString().slice(0,10);
@@ -92,9 +93,10 @@ export function SupplierOrder({round}){
     <details><summary>今月の注文書PDFを取り込む</summary><Field label="わっぱん提供の注文書PDF"><input type="file" accept="application/pdf" onChange={e=>importFile(e.target.files[0])}/></Field>
       {templateDraft&&<><p>{templateDraft.name}：{templateDraft.rows.length}商品行を読み取りました。{templateDraft.month&&`対象 ${templateDraft.month}`}{templateDraft.validFrom&&` ／ 使用期間 ${templateDraft.validFrom}〜${templateDraft.validTo}`}</p><details><summary>読み取った商品欄を確認</summary>{templateDraft.rows.map(x=><small key={x.id} className="supplier-row">{x.name}</small>)}</details><Button onClick={async()=>{if(await save(s=>{s.supplierTemplates??=[];if(s.supplierTemplates.some(x=>x.pdf===templateDraft.pdf))throw Error('同じ用紙を登録済みです。既存の用紙を選んでください');s.supplierTemplates.push({...templateDraft,month:templateDraft.month||round.date.slice(0,7)});},'わっぱん注文書PDFを登録')){setChosen(templateDraft.id);setTemplateDraft(null);}}}>この用紙を登録</Button></>}
     </details>
-    {template&&<><div className="supplier-lines"><strong>今回の発注内容</strong>{needed.map(x=><label key={x.id} className="supplier-line"><input type="checkbox" checked={ids.includes(x.id)} onChange={e=>{setSelected(e.target.checked?[...ids,x.id]:ids.filter(id=>id!==x.id));setPrepared(null);}}/><span>{x.name}</span><b>{x.qty>0?`＋${x.qty}`:x.qty} 注文単位</b><small>送付済み {x.ordered}</small></label>)}</div>
+    {template&&<><div className="supplier-lines"><strong>今回の発注内容</strong>{needed.filter(x=>(round.products.find(p=>p.id===x.id)?.category==='焼き菓子')===(template.kind==='sweets')).map(x=><label key={x.id} className="supplier-line"><input type="checkbox" checked={ids.includes(x.id)} onChange={e=>{setSelected(e.target.checked?[...ids,x.id]:ids.filter(id=>id!==x.id));setPrepared(null);}}/><span>{x.name}</span><b>{x.qty>0?`＋${x.qty}`:x.qty} 注文単位</b><small>送付済み {x.ordered}</small></label>)}</div>
       {plan?.placements.length>0&&<p>{plan.placements.length}商品を注文欄へ記入。{plan.notes.length}件を通信欄または別紙へ記入します。</p>}
       {plan?.issues.length>0&&<p role="alert" className="notice">{plan.issues.join('／')}</p>}
+      {cautions.length>0&&<div className="notice supplier-acceptance-cautions" role="note">{cautions.map((line,i)=><small key={i}>{line}</small>)}</div>}
       <details><summary>注文欄の対応を確認・修正</summary><small>通常は自動判定します。似た商品・異なる注文単位は、該当商品だけ選んでください。</small>{needed.filter(x=>ids.includes(x.id)).map(x=><Field key={x.id} label={x.name}><select value={mappings[x.id]??template.mappings?.[x.id]??''} onChange={e=>{setMappings({...mappings,[x.id]:e.target.value});setPrepared(null);}}><option value="">自動判定</option><option value="notes">注文欄なし・通信欄へ</option>{template.rows.map(row=><option key={row.id} value={row.id}>{row.name}</option>)}</select></Field>)}
         {needed.filter(x=>units[x.id]!=null||template.units?.[x.id]!=null||plan?.issues.some(issue=>issue.startsWith(`${x.name}：注文単位が不明`))).map(x=><Field key={`unit:${x.id}`} label={`${x.name}の発注単位（例：1袋）`}><input value={units[x.id]??template.units?.[x.id]??''} onChange={e=>{setUnits({...units,[x.id]:e.target.value});setPrepared(null);}}/></Field>)}
         {(Object.keys(mappings).length>0||Object.keys(units).length>0)&&<Button secondary onClick={async()=>{if(await save(s=>{const t=s.supplierTemplates.find(x=>x.id===template.id);t.mappings={...t.mappings,...mappings};t.units={...t.units,...units};},'注文書の商品欄・注文単位を保存')){setMappings({});setUnits({});}}}>今回の対応を保存</Button>}
@@ -104,7 +106,7 @@ export function SupplierOrder({round}){
       <Button disabled={busy||!!plan?.issues.length} onClick={generate}>{busy?'準備中…':'発注書PDFを作成して確認'}</Button>
     </>}
     {prepared&&pdfUrl&&<div className="supplier-preview-result"><p>作成した内容を確認してください。発注済みにはまだ記録していません。</p><a href={pdfUrl} target="_blank" rel="noopener noreferrer">PDFを開く ›</a>　<a href={pdfUrl} download={prepared.file.name}>PDFを保存 ›</a>{navigator.canShare?.({files:[prepared.file]})&&<button type="button" className="text-action" onClick={()=>navigator.share({files:[prepared.file],title:prepared.file.name}).catch(()=>{})}>PDFを共有・印刷 ›</button>}
-      <Button secondary onClick={async()=>{if(!confirm('実際にこの発注書を送付しましたか？作成・印刷だけでは記録しません。'))return;setBusy(true);try{const entry={...prepared};delete entry.file;entry.sentAt=new Date().toISOString();if(await save(s=>recordDispatch(s,entry),'送付済み発注書を記録')){setPrepared(null);notify('この発注書の数量を送付済みとして記録しました');}}finally{setBusy(false);}}}>実際に送付した後、発注済みとして記録</Button></div>}
+      <Button secondary onClick={async()=>{if(!confirm('実際にこの発注書を送付しましたか？送付の事実だけを記録し、仕入先による受理は確定しません。'))return;setBusy(true);try{const entry={...prepared};delete entry.file;entry.sentAt=new Date().toISOString();if(await save(s=>recordDispatch(s,entry),'送付済み発注書を記録')){setPrepared(null);notify('この発注書の数量を送付済みとして記録しました');}}finally{setBusy(false);}}}>実際に送付した後、発注済みとして記録</Button></div>}
     {previous.length>0&&<details><summary>送付済みの発注書（{previous.length}件）</summary>{previous.map(p=><SentPdf key={p.id} item={p} onAccept={async()=>{if(!confirm('わっぱんが減数・取消を了承した事実を確認しましたか？'))return;await save(s=>acceptDispatchCorrection(s,p.id),'発注減数の了承を記録');}}/>)}</details>}
   </section>;
 }
