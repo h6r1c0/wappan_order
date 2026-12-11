@@ -52,8 +52,10 @@ export function planDispatch(state,round,template,selectedIds=null,mappingOverri
   if(template.month&&template.month!==round.date.slice(0,7)&&template.kind==='bread')throw Error('注文書の対象月と納品月が一致しません');
   if(!supplierTemplateAvailable(template,round.date.slice(0,7)))throw Error('注文書の対象期間と納品月が一致しません');
   const all=neededLines(state,round);
-  const lines=all.filter(x=>selectedIds?selectedIds.includes(x.id):template.kind==='sweets'?round.products.find(p=>p.id===x.id)?.category==='焼き菓子':round.products.find(p=>p.id===x.id)?.category!=='焼き菓子');
+  const matchesKind=line=>(round.products.find(p=>p.id===line.id)?.category==='焼き菓子')===(template.kind==='sweets');
+  const lines=all.filter(x=>matchesKind(x)&&(!selectedIds||selectedIds.includes(x.id)));
   const issues=[],placements=[],notes=[];
+  if(selectedIds?.some(id=>all.some(x=>x.id===id&&!matchesKind(x))))issues.push('選択した商品と注文書の種類が一致しません');
   if(template.kind==='sweets'&&all.some(x=>x.qty>0&&round.products.find(p=>p.id===x.id)?.category!=='焼き菓子'))notes.push(`パンは後日あらためて注文します。${round.date.replaceAll('-','/')}納品分としてお願いいたします。`);
   for(const line of lines){
     const same=template.rows.filter(row=>productFamily(row.name)===productFamily(line.name));
@@ -85,6 +87,23 @@ export function planDispatch(state,round,template,selectedIds=null,mappingOverri
   const seen=new Set();for(const p of placements){const key=`${p.rowId}:${p.sliced?'slice':'normal'}`;if(seen.has(key))issues.push('同じ注文欄に異なる商品が重なっています');seen.add(key);}
   if(!lines.length)issues.push('今回発注する商品がありません');
   return {lines,placements,notes,issues};
+}
+
+// These are operational cautions, not guessed supplier acceptance rules.
+// A sent PDF remains a record of sending even when acceptance is unknown.
+export function dispatchCautions(round,settings,plan,asOf){
+  if(!plan?.lines.length)return [];
+  const result=[];
+  const due=deadlines(round,settings);
+  if(due.exceptions.length)result.push('別締切の商品を含む場合、仕入先の受付期限は自動判定できません。該当商品の条件を確認してください。');
+  for(const [label,kind,key] of [['焼き菓子','焼き菓子','supplierSweets'],['パン','パン','supplierBread']]){
+    if(due[key]>=asOf)continue;
+    if(plan.lines.some(line=>(round.products.find(p=>p.id===line.id)?.category==='焼き菓子')===(kind==='焼き菓子')))
+      result.push(`${label}の通常の仕入先期限（${shortDate(due[key])}）を過ぎています。送付前に受付可否を確認してください。`);
+  }
+  if(plan.lines.some(line=>line.ordered>0||line.qty<0))
+    result.push('追加・減数・取消の受付条件は未確認です。仕入先へ可否を確認してください。送付の記録だけで受理や減数了承は確定しません。');
+  return result;
 }
 
 export function recordDispatch(state,entry){
