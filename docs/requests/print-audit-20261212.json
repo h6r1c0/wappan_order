@@ -1,0 +1,11 @@
+{
+  "source": "2026-12-12 全面監査継続指示と既存要望台帳",
+  "purpose": "注文回作成入口と印刷の実装・試験・本人実機の差を照合し、敬称のPDF出力を検証する。",
+  "targets": [
+    {"id":"WAP-0045","ledgerRef":"WAP-0045","ledgerDigest":"bc692925d75241bc89d3e1aa5b0a1d70d811fec82fadf5a9a7000201f4a389e4"},
+    {"id":"WAP-0046","ledgerRef":"WAP-0046","ledgerDigest":"cd512acb5643912045c67a9fef475331c0cc817ee3dd92d7c5b8a511020a8ce3"},
+    {"id":"WAP-0047","ledgerRef":"WAP-0047","ledgerDigest":"faccfc211845050914f6c6bc15816f59fa3598d164ecd244d775579c0d7dea15"}
+  ],
+  "related": [],
+  "deferred": []
+}
