@@ -42,6 +42,7 @@ for(const width of [320,375,430])test(`${width}px：案内文と発注書・ラ�
   await expect(page.getByLabel('LINEへ送る文章')).toHaveValue(/変更した連絡先/);
   await page.locator('.stage-2 > .stage-trigger').click();
   await expect(page.getByText('今回必要：')).toContainText('1商品');
+  await expect(page.locator('.supplier-acceptance-cautions')).toContainText('パンの通常の仕入先期限');
   await page.getByRole('button',{name:'発注書PDFを作成して確認'}).click();
   await expect(page.getByText('発注済みにはまだ記録していません')).toBeVisible();
   expect(shared.state.supplierDispatches).toHaveLength(0);
