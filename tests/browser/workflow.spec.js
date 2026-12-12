@@ -721,6 +721,11 @@ test('共通単価グループを複数家庭へ一括割当し、その他の�
   await page.getByLabel('商品名・内容').fill('花房さん提供のレモン');
   await page.getByLabel('販売単価').fill('100');
   await page.getByLabel('現金の受取状況').selectOption('paid');
+  await expect(page.getByLabel('1個あたり原価')).toHaveValue('');
+  await page.locator('.other-sales-form').getByRole('button',{name:'保存',exact:true}).click();
+  await expect(page.locator('.other-sales-form').getByRole('alert')).toContainText('原価を確認してください');
+  expect(shared.state.otherSales).toHaveLength(0);
+  await page.getByLabel('1個あたり原価').fill('0');
   await page.locator('.other-sales-form').getByRole('button',{name:'保存',exact:true}).click();
   expect(shared.state.otherSales[0].unitCost).toBe(0);
   expect(shared.state.stocks).toHaveLength(0);
