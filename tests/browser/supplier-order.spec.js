@@ -119,7 +119,12 @@ test('WebKit: 発注書の実PDF、保存、共有、プレビューの入口を
   if(viewed.kind==='popup'){
     await expect.poll(()=>viewed.value.url().startsWith('blob:')||viewed.value.isClosed()).toBe(true);
     await viewed.value.close().catch(()=>{});
-  }else expect(viewed.value.suggestedFilename()).toMatch(/発注書\.pdf$/);
+  }else{
+    // Linux WebKit may download a blob opened in a new tab, sometimes without
+    // a suggested filename. The explicit Save link above supplies the name.
+    const openedBytes=await fs.readFile(await viewed.value.path());
+    expect((await PDFDocument.load(openedBytes)).getPageCount()).toBe(1);
+  }
   expect(shared.state.supplierDispatches).toHaveLength(0);
 });
 
