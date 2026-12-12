@@ -1,0 +1,13 @@
+{
+  "source": "既存要望台帳 WAP-0040 と 2026-12-12 の全面監査継続指示",
+  "purpose": "別担当者が注文回を開くだけで保存済みの直近操作を確認できるようにする。",
+  "targets": [
+    {
+      "id": "WAP-0040",
+      "ledgerRef": "WAP-0040",
+      "ledgerDigest": "63736ef6309d040506b3aeb6e3ebe3bc8dacbd4348dcbac3d53f06b52dc14009"
+    }
+  ],
+  "related": [],
+  "deferred": []
+}
