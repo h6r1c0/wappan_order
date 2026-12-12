@@ -3,7 +3,7 @@ import {useApp,Button,Field,Money,Qty,BuyerPicker} from './ui';
 import {today,yen,normalize} from './domain';
 import {saveOtherSale,voidOtherSale,replaceOtherAllocations,otherAllocationNeedsReason} from './other-sales.js';
 
-const empty=(date,test)=>({name:'',date:date||today(),qty:1,unitPrice:null,unitCost:0,paymentStatus:'',note:'',test,origin:'unknown'});
+const empty=(date,test)=>({name:'',date:date||today(),qty:1,unitPrice:null,unitCost:null,paymentStatus:'',note:'',test,origin:'unknown'});
 export function OtherSales({round,query='',showAllocations=true}){
   const {state,save}=useApp();
   const [editing,setEditing]=useState(null);
@@ -31,6 +31,7 @@ export function OtherSales({round,query='',showAllocations=true}){
       <Qty label="販売数量" value={draft.qty} min={0} onChange={qty=>update({qty})}/>
       <Money label="販売単価" value={draft.unitPrice} onChange={unitPrice=>update({unitPrice})}/>
       <Money label="1個あたり原価" value={draft.unitCost} onChange={unitCost=>update({unitCost})}/>
+      <small>寄付品など原価が実際に0円の場合は、0を入力してください。原価未確認のまま0円として保存しません。</small>
       <Field label="現金の受取状況"><select value={draft.paymentStatus} onChange={e=>update({paymentStatus:e.target.value})}>
         <option value="">選択してください</option><option value="paid">受取済み</option><option value="unpaid">未受取</option>
       </select></Field>

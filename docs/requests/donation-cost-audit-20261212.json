@@ -1,0 +1,9 @@
+{
+  "source": "2026-12-12 全面監査継続指示と既存要望台帳",
+  "purpose": "その他商品の原価未確認と明示した0円を入力・保存・集計で区別する。",
+  "targets": [
+    {"id":"WAP-0050","ledgerRef":"WAP-0050","ledgerDigest":"611ac46dd11e47a5859ea03ea0733c5d039823dc68013a7d17192f4c8f9ef6fb"}
+  ],
+  "related": [],
+  "deferred": []
+}

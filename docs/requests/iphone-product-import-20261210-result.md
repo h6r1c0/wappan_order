@@ -1,6 +1,6 @@
 依頼記録: docs/requests/iphone-product-import-20261210.json
 対象ID: WAP-0108, WAP-0109, WAP-0110, WAP-0111
-今回対象外のID: なし（PR #50の別作業は保全）
+今回対象外のID: WAP-0100（PR #50で継続）
 台帳未反映の要望: なし
 
 | ID | 対応結果 | 証拠・残る作業 | 実機確認 |

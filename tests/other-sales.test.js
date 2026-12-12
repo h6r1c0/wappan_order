@@ -4,6 +4,17 @@ import {initialState,newRound,report,collections,validate} from '../src/domain.j
 import {saveOtherSale,voidOtherSale,replaceOtherDistribution} from '../src/other-sales.js';
 import {upgrade} from '../src/commerce.js';
 
+test('原価未確認を寄付品の0円と同一視せず、保存後も0円の原本を保持する',()=>{
+ const state=initialState(),entry={name:'検証用提供品',date:'2026-10-16',qty:2,unitPrice:100,paymentStatus:'paid',test:false};
+ assert.throws(()=>saveOtherSale(state,{...entry,unitCost:null}),/原価を確認/);
+ assert.equal(state.otherSales.length,0);
+ const saved=saveOtherSale(state,{...entry,unitCost:0});
+ const loaded=structuredClone(state);validate(loaded);
+ assert.equal(loaded.otherSales[0].unitCost,0);
+ const row=report(loaded,'2026-04-01','2027-03-31',2026).rows.find(x=>x.id===saved.id);
+ assert.deepEqual([row.revenue,row.cost,row.profit],[200,0,200]);
+});
+
 test('寄付レモンと原価ありの販売は年度利益に一度だけ入り、パンと個人集金には混ざらない',()=>{
   const s=initialState(),r=newRound(s,'2026-10-16');s.rounds.push(r);
   const before=structuredClone({products:s.products,rounds:s.rounds,stocks:s.stocks,sales:s.sales,adjustments:s.adjustments});
