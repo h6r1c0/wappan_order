@@ -1,5 +1,6 @@
 import {test,expect} from '@playwright/test';
 import {PDFDocument} from 'pdf-lib';
+import fs from 'node:fs/promises';
 import {initialState,newRound,today} from '../../src/domain.js';
 import {offsetDate} from '../../src/supplier-order.js';
 
@@ -70,6 +71,69 @@ test('提供用紙と同じ構造の隔離PDFをブラウザーで読み込み�
   await page.getByRole('button',{name:'発注書PDFを作成して確認'}).click();
   await expect(page.locator('.supplier-preview-result a').first()).toHaveAttribute('href',/^blob:/);
   expect(shared.state.supplierTemplates).toHaveLength(2);
+  expect(shared.state.supplierDispatches).toHaveLength(0);
+});
+
+test('WebKit: 発注書の実PDF、保存、共有、プレビューの入口を送付記録なしで確認',async({page,context,browserName})=>{
+  test.skip(browserName!=='webkit');
+  const shared=await setup(page,context);
+  await page.locator('.stage-2 > .stage-trigger').click();
+  await page.evaluate(()=>{
+    window.__sharedPdf=null;
+    Object.defineProperty(navigator,'canShare',{configurable:true,value:({files})=>files?.[0]?.type==='application/pdf'});
+    Object.defineProperty(navigator,'share',{configurable:true,value:async({files})=>{
+      const file=files[0];window.__sharedPdf={name:file.name,type:file.type,size:file.size};
+    }});
+  });
+  await page.getByRole('button',{name:'発注書PDFを作成して確認'}).click();
+  const result=page.locator('.supplier-preview-result');
+  await expect(result).toContainText('発注済みにはまだ記録していません');
+  const open=result.getByRole('link',{name:'PDFを開く'});
+  const save=result.getByRole('link',{name:'PDFを保存'});
+  const url=await open.getAttribute('href');
+  expect(url).toMatch(/^blob:/);
+  await expect(save).toHaveAttribute('download',/発注書\.pdf$/);
+  const bytes=Buffer.from(await page.evaluate(async href=>{
+    const bytes=new Uint8Array(await (await fetch(href)).arrayBuffer());
+    let text='';for(let i=0;i<bytes.length;i+=8192)text+=String.fromCharCode(...bytes.subarray(i,i+8192));
+    return btoa(text);
+  },url),'base64');
+  const pdf=await PDFDocument.load(bytes);
+  expect(pdf.getPageCount()).toBe(1);
+  expect(pdf.getPage(0).getSize()).toMatchObject({width:841.89,height:595.28});
+  await fs.writeFile('test-results/webkit-supplier-a4.pdf',bytes);
+  const downloadPromise=page.waitForEvent('download');
+  await save.click();
+  const download=await downloadPromise;
+  expect(download.suggestedFilename()).toMatch(/発注書\.pdf$/);
+  await result.getByRole('button',{name:'PDFを共有・印刷'}).click();
+  expect(await page.evaluate(()=>window.__sharedPdf)).toMatchObject({type:'application/pdf',size:bytes.length});
+  // WebKit's embedded PDF viewer is platform dependent; verify its real popup
+  // opens or downloads rather than treating the synthetic PDF bytes as a preview.
+  const openedOrDownloaded=Promise.race([
+    page.waitForEvent('popup').then(value=>({kind:'popup',value})),
+    page.waitForEvent('download').then(value=>({kind:'download',value})),
+  ]);
+  await open.click();
+  const viewed=await openedOrDownloaded;
+  if(viewed.kind==='popup'){
+    await expect.poll(()=>viewed.value.url().startsWith('blob:')||viewed.value.isClosed()).toBe(true);
+    await viewed.value.close().catch(()=>{});
+  }else expect(viewed.value.suggestedFilename()).toMatch(/発注書\.pdf$/);
+  expect(shared.state.supplierDispatches).toHaveLength(0);
+});
+
+test('WebKit: フォント取得失敗後に発注書を再作成できる',async({page,context,browserName})=>{
+  test.skip(browserName!=='webkit');
+  const shared=await setup(page,context);
+  await page.locator('.stage-2 > .stage-trigger').click();
+  await page.route('**/NotoSansJP-Regular.ttf',route=>route.fulfill({status:503,body:'unavailable'}));
+  await page.getByRole('button',{name:'発注書PDFを作成して確認'}).click();
+  await expect(page.getByText('日本語フォントを取得できません')).toBeVisible();
+  await expect(page.locator('.supplier-preview-result')).toHaveCount(0);
+  await page.unroute('**/NotoSansJP-Regular.ttf');
+  await page.getByRole('button',{name:'発注書PDFを作成して確認'}).click();
+  await expect(page.locator('.supplier-preview-result')).toBeVisible();
   expect(shared.state.supplierDispatches).toHaveLength(0);
 });
 
