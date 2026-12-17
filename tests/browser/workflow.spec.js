@@ -460,8 +460,9 @@ test('パンの後に菓子を追加・再取込し、先行商品と過去請�
   expect(new Set(variants).size).toBe(2);
   const current=shared.state.rounds.find(r=>r.id===round.id);
   current.orders.hori={name:'検証用',quantities:{galette:1}};
-  const currentReview=structuredClone(confirmBilling(shared.state,round.id,'hori',475));
   const confirmedPrice=structuredClone(current.products.find(p=>p.id==='galette'));
+  expect(confirmedPrice.price).toBe(470);
+  const currentReview=structuredClone(confirmBilling(shared.state,round.id,'hori',confirmedPrice.price));
   await page.reload();
   await page.locator('.round-list-item').filter({hasText:'2026/11/27'}).click();
   await page.locator('.stage-1 > .stage-trigger').click();
