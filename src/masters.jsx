@@ -486,6 +486,7 @@ export function ExcelImport({ onClose, targetRoundId = "", onImported }) {
                         // Fixed orders are saved as soon as a round is made. Their quantity
                         // must not prevent a later monthly price from reaching that draft.
                         if (index >= 0 && round.status === '入力中' && !round.invoice &&
+                          !s.billingReviews?.some(review => review.roundId === targetId) &&
                           !s.collectionEntries?.some(entry => entry.roundId === targetId))
                           round.products[index] = snapshot(p,{snackOnly:true});
                         else if (index < 0 && round.status === '入力中') round.products.push(snapshot(p));

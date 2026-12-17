@@ -458,11 +458,20 @@ test('パンの後に菓子を追加・再取込し、先行商品と過去請�
   expect(products.filter(p=>p.name.startsWith('スコーン'))).toHaveLength(2);
   const variants=products.filter(p=>p.name.startsWith('スコーン')).map(p=>p.id);
   expect(new Set(variants).size).toBe(2);
+  const current=shared.state.rounds.find(r=>r.id===round.id);
+  current.orders.hori={name:'検証用',quantities:{galette:1}};
+  const currentReview=structuredClone(confirmBilling(shared.state,round.id,'hori',475));
+  const confirmedPrice=structuredClone(current.products.find(p=>p.id==='galette'));
+  await page.reload();
+  await page.locator('.round-list-item').filter({hasText:'2026/11/27'}).click();
+  await page.locator('.stage-1 > .stage-trigger').click();
   await importSheet(workbook('わっぱん冬期定番菓子注文書',[
     ['ガレット',490],['ガレット',490],['スコーン 1個入り',220],['スコーン 2個入り',394],
   ]));
   expect(shared.state.products.filter(p=>p.id==='galette')).toHaveLength(1);
   expect(shared.state.products.find(p=>p.id==='galette').gross).toBe(490);
+  expect(shared.state.rounds.find(r=>r.id===round.id).products.find(p=>p.id==='galette')).toEqual(confirmedPrice);
+  expect(shared.state.billingReviews.find(x=>x.id===currentReview.id)).toEqual(currentReview);
   expect(shared.state.products.find(p=>p.id==='brown').gross).toBe(450);
   expect(shared.state.products.filter(p=>variants.includes(p.id)).map(p=>p.name)).toEqual(['スコーン','スコーン 2個']);
   expect(shared.state.products.filter(p=>variants.includes(p.id)).map(p=>p.sourceName)).toEqual(['スコーン 1個入り','スコーン 2個入り']);
