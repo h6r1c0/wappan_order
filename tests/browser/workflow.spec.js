@@ -1,11 +1,10 @@
-import {confirmBilling,billingAudit} from '../../src/collection-workflow.js';
+import {confirmBilling,billingAudit,receiveCollection} from '../../src/collection-workflow.js';
 import {PDFDocument} from 'pdf-lib';
 import {installPreviewProbe,openPdf,pdfBytes} from './print-preview-helpers.js';
 import { test, expect } from "@playwright/test";
 import { addSale, collections, initialState, newRound, report, stockRemaining, transfer, validate } from "../../src/domain.js";
 import { setSalesOrderQuantities, upgrade } from "../../src/commerce.js";
 import { saveOtherSale } from "../../src/other-sales.js";
-import { confirmBilling, receiveCollection } from '../../src/collection-workflow.js';
 import {saveSnackSection} from '../../src/snack-billing.js';
 import {transferStockToSnack} from '../../src/snack-transfer.js';
 import {transferEditingFixture} from '../fixtures/transfer-editing.js';
