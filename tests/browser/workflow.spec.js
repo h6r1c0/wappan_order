@@ -5,7 +5,7 @@ import { test, expect } from "@playwright/test";
 import { addSale, collections, initialState, newRound, report, stockRemaining, transfer, validate } from "../../src/domain.js";
 import { setSalesOrderQuantities, upgrade } from "../../src/commerce.js";
 import { saveOtherSale } from "../../src/other-sales.js";
-import { receiveCollection } from '../../src/collection-workflow.js';
+import { confirmBilling, receiveCollection } from '../../src/collection-workflow.js';
 import {saveSnackSection} from '../../src/snack-billing.js';
 import {transferStockToSnack} from '../../src/snack-transfer.js';
 import {transferEditingFixture} from '../fixtures/transfer-editing.js';
@@ -423,9 +423,10 @@ test('10月初回のExcel準備と同月再利用、LINE候補、固定注文追
 test('パンの後に菓子を追加・再取込し、先行商品と過去請求・現金を保持する',async({page,context})=>{
   const state=initialState(),old=newRound(state,'2026-09-11');state.rounds.push(old);
   old.orders.hori={name:'検証用',quantities:{brown:1}};
+  confirmBilling(state,old.id,'hori',430);
   const receipt=receiveCollection(state,{roundId:old.id,buyerId:'hori',received:430,reason:'全額受取'});
   const round=newRound(state,'2026-11-27',false,true);state.rounds.push(round);
-  const original={old:structuredClone(old),receipt:structuredClone(receipt)};
+  const original={old:structuredClone(old),receipt:structuredClone(receipt),review:structuredClone(state.billingReviews[0])};
   const shared={state,revision:0};await backend(context,shared);await login(page);
   await page.locator('.round-list-item').filter({hasText:'2026/11/27'}).click();
   await page.locator('.stage-1 > .stage-trigger').click();
@@ -464,9 +465,11 @@ test('パンの後に菓子を追加・再取込し、先行商品と過去請�
   expect(shared.state.products.filter(p=>p.id==='galette')).toHaveLength(1);
   expect(shared.state.products.find(p=>p.id==='galette').gross).toBe(490);
   expect(shared.state.products.find(p=>p.id==='brown').gross).toBe(450);
-  expect(shared.state.products.filter(p=>variants.includes(p.id)).map(p=>p.name)).toEqual(['スコーン 1個入り','スコーン 2個入り']);
+  expect(shared.state.products.filter(p=>variants.includes(p.id)).map(p=>p.name)).toEqual(['スコーン','スコーン 2個']);
+  expect(shared.state.products.filter(p=>variants.includes(p.id)).map(p=>p.sourceName)).toEqual(['スコーン 1個入り','スコーン 2個入り']);
   expect(shared.state.rounds.find(r=>r.id===old.id)).toEqual(original.old);
   expect(shared.state.collectionEntries.find(x=>x.id===receipt.id)).toEqual(original.receipt);
+  expect(shared.state.billingReviews[0]).toEqual(original.review);
   expect(collections(shared.state,'','',old.id).find(x=>x.id==='hori').total).toBe(430);
   await page.reload();
   await page.locator('.round-list-item').filter({hasText:'2026/11/27'}).click();
