@@ -1901,6 +1901,7 @@ header small {
   .stage-content { padding: 10px 3px 17px; }
   .stage-content > h2 { margin: 4px 0 10px; font-size: 1.05rem; }
   .stage-content .monthly-import-ready { margin: 0 0 8px; }
+  .stage-content .text-action.monthly-import-again { display: block; width: max-content; max-width: 100%; margin: 0 0 8px; padding-left: 2px; color: var(--muted); font-size: .85rem; }
   .stage-content .monthly-import-callout { margin: 0 0 10px; }
   .stage-content .purpose-grid { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 7px; margin: 2px 0 12px; }
   .stage-content .purpose, .stage-content .purpose:nth-child(2), .stage-content .purpose:nth-child(3) {

@@ -1,4 +1,4 @@
-import {confirmBilling,billingAudit} from '../../src/collection-workflow.js';
+import {confirmBilling,billingAudit,receiveCollection} from '../../src/collection-workflow.js';
 import {PDFDocument} from 'pdf-lib';
 import {installPreviewProbe,openPdf,pdfBytes} from './print-preview-helpers.js';
 import { test, expect } from "@playwright/test";
@@ -396,7 +396,7 @@ test('10月初回のExcel準備と同月再利用、LINE候補、固定注文追
   await page.getByRole('button',{name:'読み取って確認へ'}).click();
   await page.getByLabel('商品区分',{exact:true}).selectOption('once');
   await page.getByRole('button',{name:'確認した商品を登録'}).click();
-  await expect(page.getByText('商品情報を更新')).toBeVisible();
+  await expect(page.getByRole('button',{name:'Excelを追加・再取込'})).toBeVisible();
   await page.getByRole('button',{name:'注文内容を貼り付け'}).click();
   await page.getByRole('textbox',{name:'注文内容',exact:true}).fill('ホリ\n黒糖ブレッド 1');
   await page.getByRole('button',{name:'取込内容を確認'}).click();
@@ -404,7 +404,7 @@ test('10月初回のExcel準備と同月再利用、LINE候補、固定注文追
   await page.getByRole('dialog').getByRole('button',{name:'保存',exact:true}).click();
   await page.getByRole('button',{name:'‹ 注文一覧へ'}).click();
   await openRound(page,'2026-10-30');
-  await expect(page.getByText('商品情報を更新')).toBeVisible();
+  await expect(page.getByRole('button',{name:'Excelを追加・再取込'})).toBeVisible();
   await expect(page.getByRole('button',{name:'10月の商品表を取り込む'})).toHaveCount(0);
   await nav(page,'設定');
   await page.getByRole('button',{name:'購入者',exact:true}).click();
@@ -417,6 +417,81 @@ test('10月初回のExcel準備と同月再利用、LINE候補、固定注文追
   await closeToast(page);
   await page.getByRole('button',{name:'購入者・固定注文を保存'}).click();
   expect(shared.state.buyers.find(b=>b.id==='hori').fixed).toHaveLength(3);
+});
+
+test('パンの後に菓子を追加・再取込し、先行商品と過去請求・現金を保持する',async({page,context})=>{
+  const state=initialState(),old=newRound(state,'2026-09-11');state.rounds.push(old);
+  old.orders.hori={name:'検証用',quantities:{brown:1}};
+  confirmBilling(state,old.id,'hori',430);
+  const receipt=receiveCollection(state,{roundId:old.id,buyerId:'hori',received:430,reason:'全額受取'});
+  const round=newRound(state,'2026-11-27',false,true);state.rounds.push(round);
+  const original={old:structuredClone(old),receipt:structuredClone(receipt),review:structuredClone(state.billingReviews[0])};
+  const shared={state,revision:0};await backend(context,shared);await login(page);
+  await page.locator('.round-list-item').filter({hasText:'2026/11/27'}).click();
+  await page.locator('.stage-1 > .stage-trigger').click();
+  const workbook=(title,products)=>{
+    const book=XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(book,XLSX.utils.aoa_to_sheet([[title],['商品名','税込価格'],...products]),'商品表');
+    return {name:'商品表.xlsx',mimeType:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',buffer:XLSX.write(book,{type:'buffer',bookType:'xlsx'})};
+  };
+  const importSheet=async(file,initial=false)=>{
+    await page.getByRole('button',{name:initial?'11月の商品表を取り込む':'Excelを追加・再取込'}).click();
+    await page.getByLabel('商品表ファイルを選ぶ').setInputFiles(file);
+    await expect(page.getByRole('button',{name:'確認した商品を登録'})).toBeVisible();
+    await page.getByRole('button',{name:'確認した商品を登録'}).click();
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+  };
+  await importSheet(workbook('わっぱん注文書 2026年11月お届け',[
+    ['黒糖ブレッド',450],['ミルクスティックパン',290],
+  ]),true);
+  const bread=shared.state.products.find(p=>p.id==='brown');
+  expect(bread.gross).toBe(450);
+  const afterBread=structuredClone(shared.state.rounds.find(r=>r.id===round.id).products.find(p=>p.id==='brown'));
+  await expect(page.getByRole('button',{name:'Excelを追加・再取込'})).toBeVisible();
+  await importSheet(workbook('わっぱん冬期定番菓子注文書',[
+    ['ガレット',475],['スコーン 1個入り',220],['スコーン 2個入り',394],
+  ]));
+  const products=shared.state.products;
+  expect(products.find(p=>p.id==='brown').gross).toBe(450);
+  expect(shared.state.rounds.find(r=>r.id===round.id).products.find(p=>p.id==='brown')).toEqual(afterBread);
+  expect(products.find(p=>p.id==='galette').gross).toBe(475);
+  expect(products.filter(p=>p.name.startsWith('スコーン'))).toHaveLength(2);
+  const variants=products.filter(p=>p.name.startsWith('スコーン')).map(p=>p.id);
+  expect(new Set(variants).size).toBe(2);
+  const current=shared.state.rounds.find(r=>r.id===round.id);
+  current.orders.hori={name:'検証用',quantities:{galette:1}};
+  const confirmedPrice=structuredClone(current.products.find(p=>p.id==='galette'));
+  expect(confirmedPrice.price).toBe(470);
+  const currentReview=structuredClone(confirmBilling(shared.state,round.id,'hori',confirmedPrice.price));
+  await page.reload();
+  await page.locator('.round-list-item').filter({hasText:'2026/11/27'}).click();
+  await page.locator('.stage-1 > .stage-trigger').click();
+  await importSheet(workbook('わっぱん冬期定番菓子注文書',[
+    ['ガレット',490],['ガレット',490],['スコーン 1個入り',220],['スコーン 2個入り',394],
+  ]));
+  expect(shared.state.products.filter(p=>p.id==='galette')).toHaveLength(1);
+  expect(shared.state.products.find(p=>p.id==='galette').gross).toBe(490);
+  expect(shared.state.rounds.find(r=>r.id===round.id).products.find(p=>p.id==='galette')).toEqual(confirmedPrice);
+  expect(shared.state.billingReviews.find(x=>x.id===currentReview.id)).toEqual(currentReview);
+  expect(shared.state.products.find(p=>p.id==='brown').gross).toBe(450);
+  expect(shared.state.products.filter(p=>variants.includes(p.id)).map(p=>p.name)).toEqual(['スコーン','スコーン 2個']);
+  expect(shared.state.products.filter(p=>variants.includes(p.id)).map(p=>p.sourceName)).toEqual(['スコーン 1個入り','スコーン 2個入り']);
+  expect(shared.state.rounds.find(r=>r.id===old.id)).toEqual(original.old);
+  expect(shared.state.collectionEntries.find(x=>x.id===receipt.id)).toEqual(original.receipt);
+  expect(shared.state.billingReviews[0]).toEqual(original.review);
+  expect(collections(shared.state,'','',old.id).find(x=>x.id==='hori').total).toBe(430);
+  await page.reload();
+  await page.locator('.round-list-item').filter({hasText:'2026/11/27'}).click();
+  await page.locator('.stage-1 > .stage-trigger').click();
+  for(const width of [320,375,430]){
+    await page.setViewportSize({width,height:812});
+    await expect(page.getByRole('button',{name:'Excelを追加・再取込'})).toBeVisible();
+    expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
+    await page.screenshot({path:`test-results/excel-repeat-${width}.png`,fullPage:true});
+  }
+  await page.getByRole('button',{name:'Excelを追加・再取込'}).click();
+  await expect(page.getByLabel('商品表ファイルを選ぶ')).toBeVisible();
+  expect(shared.state.productImportHistory.filter(x=>x.month==='2026-11')).toHaveLength(3);
 });
 
 test('提供された11月PDFの商品表をiPhone幅で確認まで読み取る',async({page,context})=>{

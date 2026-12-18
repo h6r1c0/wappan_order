@@ -283,10 +283,9 @@ function Round({ round: r, initialTab = null, snackFocus, onOpenSnack, back }) {
           </div>
           <Button onClick={() => setExcelImport(true)}><TaskIcon type="excel"/>{monthLabel}の商品表を取り込む</Button>
         </section>
-      ) : <details className="monthly-import-ready">
-        <summary>商品情報を更新</summary>
-        <Button secondary onClick={() => setExcelImport(true)}>{monthLabel}の商品を更新</Button>
-      </details>}
+      ) : <button type="button" className="text-action monthly-import-again" onClick={() => setExcelImport(true)}>
+        Excelを追加・再取込 ›
+      </button>}
               <OrderGuide round={r}/>
               <button type="button" className="text-action batch-import-entry" onClick={()=>setLineImport(true)}>注文内容を貼り付け{r.pendingImports?.length?` ／ 保留 ${r.pendingImports.length}行`:''}</button>
               <div className="purpose-grid" role="group" aria-label="注文の用途を選ぶ">
