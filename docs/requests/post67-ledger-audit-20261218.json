@@ -1,0 +1,12 @@
+{
+  "source": "2026-12-18 本人の11月パンExcel取込成功とPR #67公開後の既存仕様全面監査継続指示",
+  "purpose": "公開・CI・本人実機確認を分け、商品表の差分・価格・包装単位と集金画面の最新状態を既存台帳へ正確に反映する。",
+  "targets": [
+    {"id":"WAP-0022","ledgerRef":"WAP-0022","ledgerDigest":"c6aa8fcbd3a222eb27f424929c0772caed95e486393610852562b96954e78cca"},
+    {"id":"WAP-0024","ledgerRef":"WAP-0024","ledgerDigest":"248b75d7d9f1c898c0c8319c14146bcba477a55113cb0d70fdd051ef75a54aa9"},
+    {"id":"WAP-0026","ledgerRef":"WAP-0026","ledgerDigest":"c8dd78ea80b94de25e15675b7b4b380d5637296e8e31dc41d08bfd9374701ff8"},
+    {"id":"WAP-0108","ledgerRef":"WAP-0108","ledgerDigest":"15f57afc0aeb8456d17898ae5807145531d0ddbc8adff7a5506d56dc392e6575"},
+    {"id":"WAP-0114","ledgerRef":"WAP-0114","ledgerDigest":"c7a57e71728fa8fc1cf27f7d59f1d61d4cccd4d133efddb6ba5e0c33b75917a8"}
+  ],
+  "deferred": []
+}
