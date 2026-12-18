@@ -532,6 +532,26 @@ test('内容量が加わった取込済み商品を固定・通常注文へま�
   await page.locator('.stage-1 > .stage-trigger').click();
   await expect(page.getByRole('button',{name:'Excelを追加・再取込'})).toBeVisible();
   expect(shared.state.rounds.find(r=>r.id===round.id).products.find(p=>p.id==='galette').price).toBe(580);
+  const reimport=async gross=>{
+    const next=XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(next,XLSX.utils.aoa_to_sheet([
+      ['わっぱん冬期定番菓子注文書'],['商品名','税込価格'],['架空菓子約20g×4個',gross],
+    ]),'商品表');
+    await page.getByRole('button',{name:'Excelを追加・再取込'}).click();
+    await page.getByLabel('商品表ファイルを選ぶ').setInputFiles({name:'菓子.xlsx',mimeType:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',buffer:XLSX.write(next,{type:'buffer',bookType:'xlsx'})});
+    await page.getByRole('button',{name:'確認した商品を登録'}).click();
+  };
+  await reimport(598);
+  expect(shared.state.rounds.find(r=>r.id===round.id).products.find(p=>p.id==='galette').price).toBe(590);
+  expect(shared.state.rounds.find(r=>r.id===round.id).orders.fixed.quantities.galette).toBe(2);
+  const review=structuredClone(confirmBilling(shared.state,round.id,'fixed',1180));
+  await page.reload();
+  await page.locator('.round-list-item').filter({hasText:'2026/11/27'}).click();
+  await page.locator('.stage-1 > .stage-trigger').click();
+  await reimport(612);
+  expect(shared.state.products.find(p=>p.id==='galette').gross).toBe(612);
+  expect(shared.state.rounds.find(r=>r.id===round.id).products.find(p=>p.id==='galette').price).toBe(590);
+  expect(shared.state.billingReviews.find(x=>x.id===review.id)).toEqual(review);
 });
 
 test('提供された11月PDFの商品表をiPhone幅で確認まで読み取る',async({page,context})=>{
