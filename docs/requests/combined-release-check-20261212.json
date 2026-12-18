@@ -1,0 +1,13 @@
+{
+  "source": "2026-12-12 既存のPR #50・#61と全面監査修正の組合せ検証指示",
+  "purpose": "通常発注、注文回の操作履歴、原価0円の明示入力を組み合わせた画面・保存・帳票の回帰を検証する。公開は別途承認とする。",
+  "targets": [
+    {"id":"WAP-0040","ledgerRef":"WAP-0040","ledgerDigest":"63736ef6309d040506b3aeb6e3ebe3bc8dacbd4348dcbac3d53f06b52dc14009"},
+    {"id":"WAP-0050","ledgerRef":"WAP-0050","ledgerDigest":"611ac46dd11e47a5859ea03ea0733c5d039823dc68013a7d17192f4c8f9ef6fb"},
+    {"id":"WAP-0100","ledgerRef":"WAP-0100","ledgerDigest":"19c3148d529cea07288766c41d7457c1e13f750fbda30a1a5e531ae2ef47a0b6"},
+    {"id":"WAP-0101","ledgerRef":"WAP-0101","ledgerDigest":"a4aa35f79747c8eba5985123351188768be4608396ca45184ee5fbe051244f14"},
+    {"id":"WAP-0102","ledgerRef":"WAP-0102","ledgerDigest":"4eae2df262c86e04e38b1ae856a986a09c04efa60576f20bd3e297d4f444bd34"}
+  ],
+  "related": [{"id":"WAP-0047","reason":"既存印刷プレビューと発注書PDFの共通経路・未確認のiPhone表示を照合する"}],
+  "deferred": []
+}
