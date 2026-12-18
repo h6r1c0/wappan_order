@@ -521,6 +521,7 @@ test('内容量が加わった取込済み商品を固定・通常注文へま�
     expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
   }
   await page.getByRole('button',{name:'対応を確認してまとめて反映'}).click();
+  await expect(page.getByRole('dialog')).toHaveCount(0);
   const saved=shared.state.rounds.find(r=>r.id===round.id);
   expect(saved.products.find(p=>p.id==='galette').price).toBe(580);
   expect(saved.products.find(p=>p.id==='galette').name).toContain('約20g×4個');

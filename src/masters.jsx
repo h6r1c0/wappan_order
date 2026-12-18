@@ -218,7 +218,7 @@ export function ExcelImport({ onClose, targetRoundId = "", onImported }) {
         <p>商品表に内容量が加わり、以前の短い商品名と別登録になった候補です。次の対応と販売単位を確認してください。注文の数量は変更しません。</p>
         <ul>{reconciliation.map(x=><li key={x.oldId}>{x.oldName} {yen(x.oldPrice)} → {x.newName} {yen(x.newPrice)}</li>)}</ul>
         <p className="muted">個別指定の販売価格や、2個と2本など単位が異なる商品は含めていません。請求・集金済みの注文回には反映できません。</p>
-        <Button onClick={async()=>{if(await save(s=>applyPriceReconciliation(s,fixedRound.id,reconciliation),'取込済み商品の価格反映')) onImported?.();}}>対応を確認してまとめて反映</Button>
+        <Button onClick={async()=>{if(await save(s=>applyPriceReconciliation(s,fixedRound.id,reconciliation),'取込済み商品の価格反映')){onImported?.();onClose();}}}>対応を確認してまとめて反映</Button>
       </details>}
       <p>01 商品表を選ぶ → 02 読取結果を確認 → 03 登録</p>
       <Field label="商品表ファイルを選ぶ">
