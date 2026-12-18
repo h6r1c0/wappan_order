@@ -16,6 +16,7 @@ import {
 import { readExcel, detectColumns, extractRows, analyzeSheet, permanentProduct } from "./excel";
 import {productDisplayName,productSearchText,productImportIdentity} from './product-names.js';
 import {importDifference} from './product-import-diff.js';
+import {priceReconciliation,applyPriceReconciliation} from './product-reconcile.js';
 const lifecycleLabels = { staple: "定番", once: "今回限り／月内", seasonal: "期間商品", permanent: "常設定番" };
 const importIdentity = name => normalize(productImportIdentity(name));
 const legacyImportAliases = new Map([
@@ -162,6 +163,7 @@ export function ExcelImport({ onClose, targetRoundId = "", onImported }) {
     [mapping, setMapping] = useState({ start: 0, pairs: [] }),
     [rows, setRows] = useState(null),
     [busy, setBusy] = useState(false);
+  const reconciliation=fixedRound ? priceReconciliation(state,fixedRound.id) : [];
   const selectSheet = (n, ss = sheets) => {
     setSheet(n);
     setMapping(detectColumns(ss[n].rows));
@@ -211,6 +213,13 @@ export function ExcelImport({ onClose, targetRoundId = "", onImported }) {
   const visible=rows?.map((r,i)=>({...r,index:i,diff:difference.changes[i]})).filter(r=>allProducts||r.diff.kind!=='same').sort((a,b)=>priority[a.diff.kind]-priority[b.diff.kind]||a.index-b.index)||[];
   return (
     <Modal title="今月の商品表を取り込む" onClose={onClose}>
+      {reconciliation.length>0 && <details className="card" open>
+        <summary>取込済み商品を既存の注文へ反映（{reconciliation.length}件）</summary>
+        <p>商品表に内容量が加わり、以前の短い商品名と別登録になった候補です。次の対応と販売単位を確認してください。注文の数量は変更しません。</p>
+        <ul>{reconciliation.map(x=><li key={x.oldId}>{x.oldName} {yen(x.oldPrice)} → {x.newName} {yen(x.newPrice)}</li>)}</ul>
+        <p className="muted">個別指定の販売価格や、2個と2本など単位が異なる商品は含めていません。請求・集金済みの注文回には反映できません。</p>
+        <Button onClick={async()=>{if(await save(s=>applyPriceReconciliation(s,fixedRound.id,reconciliation),'取込済み商品の価格反映')) onImported?.();}}>対応を確認してまとめて反映</Button>
+      </details>}
       <p>01 商品表を選ぶ → 02 読取結果を確認 → 03 登録</p>
       <Field label="商品表ファイルを選ぶ">
         <input
@@ -468,9 +477,9 @@ export function ExcelImport({ onClose, targetRoundId = "", onImported }) {
                         section: r.section || existing?.section || '',
                         faxOrder: r.faxOrder,
                         category: r.category,
-                        mode: 'auto',
-                        manual: existing?.manual ?? null,
-                        priceSource: 'sheet',
+                        mode: r.mode,
+                        manual: r.mode === 'manual' ? r.manual : existing?.manual ?? null,
+                        priceSource: r.mode === 'manual' ? 'manual' : 'sheet',
                         lifecycle: permanentProduct(r.name) ? "permanent" : r.lifecycle,
                         roundId: r.lifecycle === "once" ? targetId : "",
                         importMonth: r.lifecycle === "once" && importedMonth ? importedMonth : "",
