@@ -213,7 +213,7 @@ export function ExcelImport({ onClose, targetRoundId = "", onImported }) {
   const visible=rows?.map((r,i)=>({...r,index:i,diff:difference.changes[i]})).filter(r=>allProducts||r.diff.kind!=='same').sort((a,b)=>priority[a.diff.kind]-priority[b.diff.kind]||a.index-b.index)||[];
   return (
     <Modal title="今月の商品表を取り込む" onClose={onClose}>
-      {reconciliation.length>0 && <details className="card" open>
+      {reconciliation.length>0 && <details className="card">
         <summary>取込済み商品を既存の注文へ反映（{reconciliation.length}件）</summary>
         <p>商品表に内容量が加わり、以前の短い商品名と別登録になった候補です。次の対応と販売単位を確認してください。注文の数量は変更しません。</p>
         <ul>{reconciliation.map(x=><li key={x.oldId}>{x.oldName} {yen(x.oldPrice)} → {x.newName} {yen(x.newPrice)}</li>)}</ul>

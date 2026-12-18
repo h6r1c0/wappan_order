@@ -515,6 +515,11 @@ test('内容量が加わった取込済み商品を固定・通常注文へま�
   expect(shared.state.rounds.find(r=>r.id===round.id).products.find(p=>p.id==='galette').price).toBe(400);
   await page.getByRole('button',{name:'Excelを追加・再取込'}).click();
   await expect(page.getByText('取込済み商品を既存の注文へ反映（1件）')).toBeVisible();
+  await page.getByText('取込済み商品を既存の注文へ反映（1件）').click();
+  for(const width of [320,375,430]){
+    await page.setViewportSize({width,height:812});
+    expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
+  }
   await page.getByRole('button',{name:'対応を確認してまとめて反映'}).click();
   const saved=shared.state.rounds.find(r=>r.id===round.id);
   expect(saved.products.find(p=>p.id==='galette').price).toBe(580);
