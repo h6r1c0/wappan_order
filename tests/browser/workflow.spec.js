@@ -661,7 +661,7 @@ test('一人の集金中に無関係な保存が入っても未収と今回分�
   await row.getByRole('button',{name:'未収分受取'}).click();
   await expect.poll(()=>shared.state.collectionEntries.filter(e=>e.buyerId==='hori').length).toBe(1);
   expect(shared.state.collectionEntries.at(-1)).toMatchObject({received:570,itemId:`round:${old.id}:hori`});
-  await row.getByRole('button',{name:'今回分受取'}).click();
+  await row.getByRole('button',{name:'全額受取'}).click();
   await expect.poll(()=>shared.state.collectionEntries.filter(e=>e.buyerId==='hori').length).toBe(2);
   expect(shared.state.collectionEntries.at(-1)).toMatchObject({received:350,itemId:`round:${current.id}:hori`});
   expect(shared.state.products[0].name).toContain('別の作業');
