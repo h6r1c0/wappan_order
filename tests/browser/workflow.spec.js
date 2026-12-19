@@ -494,6 +494,67 @@ test('パンの後に菓子を追加・再取込し、先行商品と過去請�
   expect(shared.state.productImportHistory.filter(x=>x.month==='2026-11')).toHaveLength(3);
 });
 
+test('内容量が加わった取込済み商品を固定・通常注文へまとめて反映し再読込できる',async({page,context})=>{
+  const state=initialState();
+  state.buyers=[{id:'fixed',name:'固定の架空購入者',active:true,fixed:[{productId:'galette',qty:2}]},
+    {id:'ordinary',name:'通常の架空購入者',active:true,fixed:[]}];
+  const original=state.products.find(p=>p.id==='galette');
+  Object.assign(original,{name:'架空菓子',gross:403,manual:null,mode:'auto',lifecycle:'staple'});
+  const round=newRound(state,'2026-11-27',false,true);state.rounds.push(round);
+  round.orders.ordinary={name:'通常の架空購入者',quantities:{galette:1}};
+  const shared={state,revision:0};await backend(context,shared);await login(page);
+  await page.locator('.round-list-item').filter({hasText:'2026/11/27'}).click();
+  await page.locator('.stage-1 > .stage-trigger').click();
+  const book=XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(book,XLSX.utils.aoa_to_sheet([
+    ['わっぱん冬期定番菓子注文書'],['商品名','税込価格'],['架空菓子約20g×4個',587],
+  ]),'商品表');
+  await page.getByRole('button',{name:'11月の商品表を取り込む'}).click();
+  await page.getByLabel('商品表ファイルを選ぶ').setInputFiles({name:'菓子.xlsx',mimeType:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',buffer:XLSX.write(book,{type:'buffer',bookType:'xlsx'})});
+  await page.getByRole('button',{name:'確認した商品を登録'}).click();
+  expect(shared.state.rounds.find(r=>r.id===round.id).products.find(p=>p.id==='galette').price).toBe(400);
+  await page.getByRole('button',{name:'Excelを追加・再取込'}).click();
+  await expect(page.getByText('取込済み商品を既存の注文へ反映（1件）')).toBeVisible();
+  await page.getByText('取込済み商品を既存の注文へ反映（1件）').click();
+  for(const width of [320,375,430]){
+    await page.setViewportSize({width,height:812});
+    expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
+  }
+  await page.getByRole('button',{name:'対応を確認してまとめて反映'}).click();
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  const saved=shared.state.rounds.find(r=>r.id===round.id);
+  expect(saved.products.find(p=>p.id==='galette').price).toBe(580);
+  expect(saved.products.find(p=>p.id==='galette').name).toContain('約20g×4個');
+  expect(saved.orders.fixed.quantities.galette).toBe(2);
+  expect(saved.orders.ordinary.quantities.galette).toBe(1);
+  expect(shared.state.products.find(p=>p.id==='galette').gross).toBe(587);
+  await page.reload();
+  await page.locator('.round-list-item').filter({hasText:'2026/11/27'}).click();
+  await page.locator('.stage-1 > .stage-trigger').click();
+  await expect(page.getByRole('button',{name:'Excelを追加・再取込'})).toBeVisible();
+  expect(shared.state.rounds.find(r=>r.id===round.id).products.find(p=>p.id==='galette').price).toBe(580);
+  const reimport=async gross=>{
+    const next=XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(next,XLSX.utils.aoa_to_sheet([
+      ['わっぱん冬期定番菓子注文書'],['商品名','税込価格'],['架空菓子約20g×4個',gross],
+    ]),'商品表');
+    await page.getByRole('button',{name:'Excelを追加・再取込'}).click();
+    await page.getByLabel('商品表ファイルを選ぶ').setInputFiles({name:'菓子.xlsx',mimeType:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',buffer:XLSX.write(next,{type:'buffer',bookType:'xlsx'})});
+    await page.getByRole('button',{name:'確認した商品を登録'}).click();
+  };
+  await reimport(598);
+  expect(shared.state.rounds.find(r=>r.id===round.id).products.find(p=>p.id==='galette').price).toBe(590);
+  expect(shared.state.rounds.find(r=>r.id===round.id).orders.fixed.quantities.galette).toBe(2);
+  const review=structuredClone(confirmBilling(shared.state,round.id,'fixed',1180));
+  await page.reload();
+  await page.locator('.round-list-item').filter({hasText:'2026/11/27'}).click();
+  await page.locator('.stage-1 > .stage-trigger').click();
+  await reimport(612);
+  expect(shared.state.products.find(p=>p.id==='galette').gross).toBe(612);
+  expect(shared.state.rounds.find(r=>r.id===round.id).products.find(p=>p.id==='galette').price).toBe(590);
+  expect(shared.state.billingReviews.find(x=>x.id===review.id)).toEqual(review);
+});
+
 test('提供された11月PDFの商品表をiPhone幅で確認まで読み取る',async({page,context})=>{
   test.skip(!process.env.WAPPAN_REFERENCE_DIR,'実物PDFが利用できる環境で実行');
   const shared={state:initialState(),revision:0}; await backend(context,shared); await login(page);
