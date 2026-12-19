@@ -204,10 +204,12 @@ export const eventClaim = (e) => {
 };
 export function invoiceDeductions(s, r) {
   const events = r.eventIds.map((id) => s.events.find((e) => e.id === id));
+  const moved=(s.orderTransfers||[]).filter(x=>x.sourceRoundId===r.id&&x.qty>0);
   if (events.some((e) => eventCost(e) == null)) return null;
+  if (moved.some(x=>x.cost==null))return null;
   if (r.stockIds.some(id => {const st=s.stocks.find(x=>x.id===id);return !st || receivedQuantity(st)>0 && st.cost==null;})) return null;
   return (
-    sum(events.map(eventCost)) +
+    sum(events.map(eventCost)) + sum(moved.map(x=>x.qty*x.cost)) +
     sum(
       r.stockIds.map((id) => {
         const st = s.stocks.find((x) => x.id === id);
@@ -263,7 +265,8 @@ export function roundCost(s, r) {
 export function roundAccounting(s, r) {
   const ids = new Set(r.stockIds);
   const stocks = r.stockIds.map(id => s.stocks.find(st => st.id === id));
-  const sales = s.sales.filter(x => !x.void && ids.has(x.stockId));
+  const transferredIds=new Set(s.stocks.filter(st=>st.roundId===r.id&&st.sourceOrderTransferId).map(st=>st.id));
+  const sales = s.sales.filter(x => !x.void && (ids.has(x.stockId)||transferredIds.has(x.stockId)));
   const personal = roundRevenue(r);
   const onsite = sum(sales.map(x => x.qty * x.price));
   const revenue = personal + onsite;
@@ -281,7 +284,8 @@ export function roundAccounting(s, r) {
   const eventCosts = events.map(e => e ? eventCost(e) : null);
   const remaining = stocks.map(st => st ? stockRemaining(s, st) : null);
   const bundles = (s.bundleSales||[]).some(x => !x.void && (x.roundId === r.id || x.parts?.some(p => ids.has(p.stockId))));
-  const canPool = r.invoice != null && stocks.every(Boolean) &&
+  const canPool = r.invoice != null && !(s.orderTransfers||[]).some(x=>x.sourceRoundId===r.id&&x.qty>0) &&
+    !sales.some(x=>transferredIds.has(x.stockId)) && stocks.every(Boolean) &&
     eventCosts.every(x => x != null) && sales.every(x => x.date === r.date) &&
     remaining.every((qty,i) => qty != null && qty >= 0 && (qty === 0 || stocks[i].cost != null) && movedOut(s,stocks[i].id) === 0) && !bundles;
   if (!canPool) return {personal, onsite, revenue, cost:null, profit:null, method:null};
@@ -293,7 +297,7 @@ export function roundAccounting(s, r) {
 export function roundSettlementStatus(s,r){
   if(!['納品済み','精算済み'].includes(r.status))return r.status;
   const pendingSnack=r.eventIds.some(id=>{const event=s.events.find(e=>e.id===id);return event?.snackDraft&&!event.billing;});
-  const pendingSale=s.sales.some(x=>!x.void&&r.stockIds.includes(x.stockId)&&
+  const pendingSale=s.sales.some(x=>!x.void&&(r.stockIds.includes(x.stockId)||s.stocks.some(st=>st.id===x.stockId&&st.roundId===r.id&&st.sourceOrderTransferId))&&
     (x.destinationType==='unknown'||x.paymentStatus==='unconfirmed'));
   const complete=r.invoice!=null&&
     (r.shortageConfirmation==='none'||r.shortageConfirmation==='yes'&&r.shortageReviewComplete)&&
@@ -937,7 +941,7 @@ export function validate(s) {
     unique(r.products);
     for (const p of r.products) {
       if (p.price == null) {
-        if (s.stocks.some(st=>st.roundId===r.id&&st.productId===p.id&&st.qty>0))
+        if (s.stocks.some(st=>st.roundId===r.id&&st.productId===p.id&&st.qty>0&&!st.sourceOrderTransferId))
           throw Error(`${p.name}の販売価格を設定してください`);
       } else integer(p.price, "販売価格");
     }

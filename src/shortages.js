@@ -1,6 +1,7 @@
 // Demand stays immutable; fulfillment and its audit trail are separate.
 export const receivedQuantity = item => item.receivedQty ?? item.qty;
-export const deliveredQuantity = (order, id) => order?.deliveredQuantities?.[id] ?? order?.quantities[id] ?? 0;
+export const deliveredQuantity = (order, id) =>
+  (order?.deliveredQuantities?.[id] ?? order?.quantities[id] ?? 0) - (order?.transferredQuantities?.[id] || 0);
 const count = (n, label) => {
   if (!Number.isSafeInteger(n) || n < 0 || n > 100000000) throw Error(`${label}を確認してください`);
   return n;
@@ -93,6 +94,10 @@ export function validateFulfillment(state) {
   for (const r of state.rounds) {
     for (const o of Object.values(r.orders)) for (const [id,n] of Object.entries(o.deliveredQuantities||{})) {
       count(n,'実渡し数');if (!Object.hasOwn(o.quantities,id)||n>o.quantities[id]) throw Error('実渡し数が元注文数を超えています');
+    }
+    for (const o of Object.values(r.orders)) for (const [id,n] of Object.entries(o.transferredQuantities||{})) {
+      count(n,'販売用への振替数');
+      if(n>(o.deliveredQuantities?.[id]??o.quantities[id]??0))throw Error('元の個人注文からの振替数が実渡し数を超えています');
     }
     for (const record of r.shortages||[]) {
       if (record.roundId!==r.id||!r.products.some(p=>p.id===record.productId)||!['manual','lottery'].includes(record.method)) throw Error('欠品履歴の参照を確認してください');

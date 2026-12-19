@@ -10,7 +10,7 @@ export function delivery(s,date,test=false) {
   return r;
 }
 export function upgrade(s) {
-  s.markets ??=[];s.bundles??=[];s.bundleSales??=[];s.otherSales??=[];s.externalDestinations??=[];s.aliases??={products:{},buyers:{}};s.productImports??=[];s.collectionEntries??=[];s.receivableItems??=[];s.collectionReconciliations??=[];
+  s.markets ??=[];s.bundles??=[];s.bundleSales??=[];s.otherSales??=[];s.externalDestinations??=[];s.aliases??={products:{},buyers:{}};s.productImports??=[];s.collectionEntries??=[];s.receivableItems??=[];s.collectionReconciliations??=[];s.orderTransfers??=[];
   for(const sale of s.sales){
     sale.destinationType??=sale.pending?'unknown':sale.paid?'external':'buyer';
     sale.paymentStatus??=sale.pending?'unconfirmed':sale.paid?'paid':'later';
@@ -33,7 +33,7 @@ export function upgrade(s) {
 export function syncDeliveryLinks(s){
   for(const r of s.rounds){
     r.eventIds=s.events.filter(e=>e.roundId===r.id).map(e=>e.id);
-    r.stockIds=s.stocks.filter(st=>st.roundId===r.id&&!st.eventId&&!st.sourceStockId).map(st=>st.id);
+    r.stockIds=s.stocks.filter(st=>st.roundId===r.id&&!st.eventId&&!st.sourceStockId&&!st.sourceOrderTransferId).map(st=>st.id);
   }
 }
 export const bundleUsed = (s,id) => sum((s.bundleSales||[]).filter(x=>!x.void).flatMap(x=>x.components.filter(c=>c.stockId===id).map(c=>c.qty*x.qty)));
@@ -47,6 +47,51 @@ export function moveStock(s,source,qty,marketId=null,price=source.price){
   if(marketId&&(!market||market.roundId!==source.roundId))throw Error('同じ納品回の販売イベントを選んでください');
   const child={id:crypto.randomUUID(),name:source.name,productId:source.productId,category:source.category,qty,price,cost:source.cost,date:source.date,test:source.test,roundId:source.roundId,channel:marketId?'external':'onsite',marketId,sourceStockId:source.id,depth:(source.depth||0)+1,eventId:null,eventLineId:null,note:'販売待ち商品から振替（追加仕入なし）'};
   s.stocks.push(child);return child;
+}
+// A personal order keeps its supplier quantity. Only its claimable delivery
+// is reduced, while the destination receives a linked, non-purchased lot.
+export function transferOrderToSales(s,{sourceRoundId,destinationRoundId,buyerId,productId,qty,reason}){
+  requireInt(qty,'振替数量',true);
+  const source=s.rounds.find(r=>r.id===sourceRoundId),destination=s.rounds.find(r=>r.id===destinationRoundId);
+  const order=source?.orders[buyerId],product=source?.products.find(p=>p.id===productId);
+  if(!source||!destination||!order||!product||source.test!==destination.test||destination.date<source.date||source.status==='入力中')
+    throw Error('元の入荷済み注文と振替先の注文回を確認してください');
+  if(product.price==null||order.cutQuantities?.[productId])throw Error('販売価格またはカット指定を先に確認してください');
+  if(!String(reason||'').trim())throw Error('振替理由を入力してください');
+  const available=(order.deliveredQuantities?.[productId]??order.quantities[productId]??0)-(order.transferredQuantities?.[productId]||0);
+  if(qty>available)throw Error('元の個人注文の未振替数を超えています');
+  if(s.billingReviews?.some(x=>x.roundId===source.id&&x.buyerId===buyerId) ||
+    s.collectionEntries?.some(x=>x.roundId===source.id&&x.buyerId===buyerId))
+    throw Error('元の請求・現金記録を確認してから振り替えてください');
+  if(s.sales.some(x=>!x.void&&s.stocks.some(st=>st.id===x.stockId&&st.roundId===destination.id&&st.productId===productId)))
+    throw Error('振替先に同じ商品の販売記録があります。既存販売との重複を照合してください');
+  const id=crypto.randomUUID(),stockId=crypto.randomUUID();
+  const transfer={id,sourceRoundId,destinationRoundId,buyerId,productId,qty,cost:product.cost??null,
+    stockId,reason:String(reason).trim(),at:new Date().toISOString()};
+  s.orderTransfers??=[];s.orderTransfers.push(transfer);
+  order.transferredQuantities??={};order.transferredQuantities[productId]=(order.transferredQuantities[productId]||0)+qty;
+  s.stocks.push({id:stockId,roundId:destination.id,date:destination.date,test:destination.test,
+    productId,name:product.name,category:product.category,qty,price:product.price,cost:transfer.cost,
+    channel:'onsite',marketId:null,eventId:null,eventLineId:null,sourceOrderTransferId:id,depth:0,
+    note:'個人注文から販売用へ振替（追加仕入なし）'});
+  return transfer;
+}
+export function correctOrderToSalesTransfer(s,id,qty,reason){
+  requireInt(qty,'訂正後の振替数量');
+  const record=(s.orderTransfers||[]).find(x=>x.id===id),stock=s.stocks.find(x=>x.id===record?.stockId);
+  const order=s.rounds.find(r=>r.id===record?.sourceRoundId)?.orders[record?.buyerId];
+  if(!record||!stock||!order||!String(reason||'').trim())throw Error('振替記録と訂正理由を確認してください');
+  if(qty===record.qty)throw Error('振替数量に変更がありません');
+  if(qty<stock.qty-remaining(s,stock))throw Error('販売・再振替済みの数量は取り消せません');
+  const base=order.deliveredQuantities?.[record.productId]??order.quantities[record.productId]??0;
+  if(qty>base-(order.transferredQuantities[record.productId]-record.qty))throw Error('元の個人注文の未振替数を超えています');
+  if(s.billingReviews?.some(x=>x.roundId===record.sourceRoundId&&x.buyerId===record.buyerId) ||
+    s.collectionEntries?.some(x=>x.roundId===record.sourceRoundId&&x.buyerId===record.buyerId))
+    throw Error('請求・現金記録を確認してから振替を訂正してください');
+  record.history??=[];record.history.push({at:new Date().toISOString(),previous:record.qty,updated:qty,reason:String(reason).trim()});
+  order.transferredQuantities[record.productId]+=qty-record.qty;record.qty=qty;
+  stock.qty=qty;stock.cancelled=qty===0;
+  return record;
 }
 export const possibleSets=(s,b)=>b.components.length?Math.max(0,Math.min(...b.components.map(c=>{const st=s.stocks.find(x=>x.id===c.stockId);return st?Math.floor(remaining(s,st)/c.qty):0;}))):0;
 export function sellBundle(s,b,qty,date,entry={}){
@@ -91,7 +136,7 @@ export function deliveryTotals(s,r){
   const map=new Map();
   const add=(id,name,kind,qty)=>{if(!map.has(id))map.set(id,{id,name,personal:0,sales:0,snack:0,onsite:0,event:0,external:0});map.get(id)[kind]+=qty;};
   for(const p of r.products)for(const o of Object.values(r.orders))add(p.id,p.name,'personal',o.quantities[p.id]||0);
-  for(const st of s.stocks.filter(st=>st.roundId===r.id&&!st.sourceStockId&&!st.eventId)){
+  for(const st of s.stocks.filter(st=>st.roundId===r.id&&!st.sourceStockId&&!st.sourceOrderTransferId&&!st.eventId)){
     add(st.productId||st.id,st.name,'sales',st.qty);
     add(st.productId||st.id,st.name,st.channel==='external'?'external':'onsite',st.qty);
   }
@@ -102,7 +147,7 @@ export function salesOrderQuantities(s, roundId) {
   const quantities = {};
   for (const stock of s.stocks.filter(
     (item) =>
-      item.roundId === roundId && !item.sourceStockId && !item.eventId,
+      item.roundId === roundId && !item.sourceStockId && !item.sourceOrderTransferId && !item.eventId,
   )) {
     if (stock.productId)
       quantities[stock.productId] =
@@ -112,7 +157,7 @@ export function salesOrderQuantities(s, roundId) {
 }
 export function salesCutQuantities(s, roundId) {
   const quantities = {};
-  for (const stock of s.stocks.filter(item => item.roundId === roundId && item.cut && !item.sourceStockId && !item.eventId))
+  for (const stock of s.stocks.filter(item => item.roundId === roundId && item.cut && !item.sourceStockId && !item.sourceOrderTransferId && !item.eventId))
     quantities[stock.productId] = (quantities[stock.productId] || 0) + stock.qty;
   return quantities;
 }
@@ -132,7 +177,7 @@ export function setSalesOrderQuantities(s, roundId, quantities, cutQuantities = 
     const stocks = s.stocks.filter(
       (item) =>
         item.roundId === roundId &&
-        !item.sourceStockId &&
+        !item.sourceStockId && !item.sourceOrderTransferId &&
         !item.eventId &&
         item.productId === product.id && !!item.cut === cut,
     );
@@ -274,6 +319,24 @@ export function setSnackOrderQuantities(s, roundId, quantities) {
 }
 export function validateCommerce(s){
   if(s.schema!==2)return;
+  if(s.orderTransfers!=null){
+    if(!Array.isArray(s.orderTransfers)||new Set(s.orderTransfers.map(x=>x.id)).size!==s.orderTransfers.length)
+      throw Error('個人注文からの振替記録が重複しています');
+    for(const x of s.orderTransfers){
+      const from=s.rounds.find(r=>r.id===x.sourceRoundId),to=s.rounds.find(r=>r.id===x.destinationRoundId);
+      const order=from?.orders[x.buyerId],product=from?.products.find(p=>p.id===x.productId);
+      const stock=s.stocks.find(st=>st.id===x.stockId);
+      if(!from||!to||!order||!product||!stock||from.test!==to.test||to.date<from.date||
+        !Number.isSafeInteger(x.qty)||x.qty<0||!String(x.reason||'').trim()||
+        stock.sourceOrderTransferId!==x.id||stock.roundId!==to.id||stock.productId!==x.productId||
+        stock.qty!==x.qty||stock.cost!==x.cost||to.stockIds.includes(stock.id))
+        throw Error('個人注文から販売用への振替元・振替先・原価を確認してください');
+    }
+    for(const r of s.rounds)for(const [buyerId,order] of Object.entries(r.orders))
+      for(const [productId,qty] of Object.entries(order.transferredQuantities||{}))
+        if(qty!==sum(s.orderTransfers.filter(x=>x.sourceRoundId===r.id&&x.buyerId===buyerId&&x.productId===productId).map(x=>x.qty)))
+          throw Error('元の個人注文と販売用振替数量が一致しません');
+  }
   const keys=new Set();for(const r of s.rounds){const k=r.date+':'+r.test;if(keys.has(k))throw Error('同じ納品日は既存の注文回を開いてください');keys.add(k);}
   for(const col of ['markets','bundles','bundleSales'])if(!Array.isArray(s[col])||new Set(s[col].map(x=>x.id)).size!==s[col].length)throw Error('販売データが重複しています');
   for(const e of s.events){const r=s.rounds.find(r=>r.id===e.roundId);if(!r||r.test!==e.test||!r.eventIds.includes(e.id))throw Error('行事の納品回を確認してください');}
@@ -286,6 +349,7 @@ export function validateCommerce(s){
     const r=s.rounds.find(r=>r.id===st.roundId);if(!r||r.test!==st.test)throw Error('商品の納品回を確認してください');
     if(remaining(s,st)<0)throw Error('販売・セット・振替の数量が在庫を超えています');
     if(st.sourceStockId){const p=s.stocks.find(p=>p.id===st.sourceStockId);if(!p||st.depth!==(p.depth||0)+1||p.cost!==st.cost||p.roundId!==st.roundId||st.eventId||st.eventLineId||st.date<p.date)throw Error('振替元・原価が一致しません');}
+    if(st.sourceOrderTransferId&&!s.orderTransfers?.some(x=>x.id===st.sourceOrderTransferId&&x.stockId===st.id))throw Error('個人注文からの振替履歴を確認してください');
     if(st.channel==='external'){const m=s.markets.find(m=>m.id===st.marketId);if(!m||m.roundId!==st.roundId)throw Error('外部販売先を選んでください');}
   }
   for(const m of s.markets){const r=s.rounds.find(r=>r.id===m.roundId);if(!m.name.trim()||!r||!/^\d{4}-\d{2}-\d{2}$/.test(m.date)||m.date<r.date)throw Error('販売イベント名・納品回・日付を確認してください');if(m.expense!=null)requireInt(m.expense,'出店経費');if(!['reference','apply'].includes(m.expenseMode))throw Error('経費の扱いを確認してください');}
