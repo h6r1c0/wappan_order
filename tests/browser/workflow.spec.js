@@ -642,6 +642,34 @@ test('複数端末: 古いrevisionの保存は拒否して最新データを守�
   } finally {await aContext.close();await bContext.close();}
 });
 
+test('別回へ個人注文を振り替え、元注文と仕入数を残して販売用在庫へ一度だけ記録する',async({page,context})=>{
+  const state=initialState(),source=newRound(state,'2026-05-07',true),destination=newRound(state,'2026-05-21',true);
+  state.rounds.push(source,destination);source.status='納品済み';source.shortageConfirmation='none';source.invoice=200;
+  Object.assign(source.products.find(p=>p.id==='galette'),{price:420,cost:120});
+  source.orders.hori={name:'架空購入者',quantities:{galette:1}};
+  upgrade(state);const shared={state,revision:1};await backend(context,shared);await login(page);
+  await page.locator('.round-list-item').filter({hasText:'2026/05/07'}).click();
+  await page.locator('.stage-trigger').filter({hasText:'注文'}).click();
+  await page.getByRole('button',{name:'個人注文',exact:true}).click();
+  const saved=page.locator('.personal-saved').first();
+  await saved.locator('summary').click();
+  await saved.getByRole('button',{name:'販売用へ振替 ›'}).click();
+  const modal=page.getByRole('dialog');
+  await modal.getByLabel('振替先の注文回').selectOption(destination.id);
+  await modal.getByLabel('振替理由').fill('園内販売へ');
+  await modal.getByRole('button',{name:'振替を保存'}).click();
+  await expect(modal).toHaveCount(0);
+  expect(shared.state.orderTransfers).toHaveLength(1);
+  expect(shared.state.rounds.find(r=>r.id===source.id).orders.hori.quantities.galette).toBe(1);
+  expect(shared.state.rounds.find(r=>r.id===source.id).orders.hori.transferredQuantities.galette).toBe(1);
+  expect(shared.state.rounds.find(r=>r.id===destination.id).stockIds).toHaveLength(0);
+  await page.reload();await page.locator('.round-list-item').filter({hasText:'2026/05/07'}).click();
+  await page.locator('.stage-trigger').filter({hasText:'注文'}).click();
+  await page.getByRole('button',{name:'個人注文',exact:true}).click();
+  await page.locator('.personal-saved').first().locator('summary').click();
+  await expect(page.getByText('販売用へ振替 1個')).toBeVisible();
+});
+
 test('一人の集金中に無関係な保存が入っても未収と今回分を続けて記録し再読込できる',async({page,context})=>{
   const state=initialState();
   const old=newRound(state,'2026-05-07',true),current=newRound(state,'2026-05-21',true);

@@ -15,6 +15,7 @@ import {ExcelImport} from './masters';
 import {TaskIcon} from './task-icon';
 import {PrintPrep} from './print-prep.jsx';
 import {productDisplayName} from './product-names.js';
+import {OrderTransfer,OrderTransferHistory} from './order-transfer.jsx';
 import {estimatePrice} from './price-estimate.js';
 import {externalSalesSummary} from './external-sales-summary.js';
 import {ExternalCash,SupplierPayment} from './cash-settlement.jsx';
@@ -159,7 +160,8 @@ function Round({ round: r, initialTab = null, snackFocus, onOpenSnack, back }) {
     [cutFees, setCutFees] = useState(() => Object.fromEntries(r.products.map(p => [p.id, p.cutFee ?? null]))),
     [personalClosed,setPersonalClosed] = useState(r.status!=='入力中'),
     [settings, setSettings] = useState(false),
-    [products, setProducts] = useState(false), [lineImport,setLineImport]=useState(false), [excelImport,setExcelImport]=useState(false);
+    [products, setProducts] = useState(false), [lineImport,setLineImport]=useState(false), [excelImport,setExcelImport]=useState(false),
+    [transferTarget,setTransferTarget]=useState(null);
   useEffect(()=>{
     if(!snackFocus||tab!=='納品・精算')return;
     const frame=requestAnimationFrame(()=>{
@@ -192,7 +194,7 @@ function Round({ round: r, initialTab = null, snackFocus, onOpenSnack, back }) {
   const currentBuyer = state.buyers.find((b) => b.id === buyerId);
   const rows = collections(state, "", "", r.id, r.test);
   const finances = roundAccounting(state,r);
-  const sales = state.sales.filter(x=>!x.void&&r.stockIds.some(id=>id===x.stockId));
+  const sales = state.sales.filter(x=>!x.void&&(r.stockIds.some(id=>id===x.stockId)||state.stocks.some(st=>st.id===x.stockId&&st.roundId===r.id&&st.sourceOrderTransferId)));
   const buyerSales = sales.filter(x=>x.destinationType==='buyer').reduce((n,x)=>n+x.qty*x.price,0);
   const paidSales = sales.filter(x=>x.destinationType!=='buyer'&&x.paymentStatus==='paid').reduce((n,x)=>n+x.qty*x.price,0);
   const otherSales = finances.onsite-buyerSales-paidSales;
@@ -346,6 +348,8 @@ function Round({ round: r, initialTab = null, snackFocus, onOpenSnack, back }) {
                           if(master) master.cutFee=cutFees[p.id];
                         }
                         if (round.shortages?.length && JSON.stringify(round.orders[buyerId]?.quantities||{}) !== JSON.stringify(draft.quantities)) throw Error('欠品配分後は元の注文数を変更できません。欠品配分を修正してください');
+                        for(const [pid,transferred] of Object.entries(round.orders[buyerId]?.transferredQuantities||{}))
+                          if((draft.quantities[pid]||0)<transferred)throw Error('販売用へ振替済みの数量を下回る注文には変更できません');
                         round.orders[buyerId] = draft;
                       }, `${currentBuyer.name}の注文を保存`)
                     ) {
@@ -372,12 +376,18 @@ function Round({ round: r, initialTab = null, snackFocus, onOpenSnack, back }) {
               </summary>
               <div className="saved-order-lines" aria-label={`${o.name}の注文内容`}>
                 {r.products.filter(p => (o.quantities[p.id] || 0) > 0).map(p =>
-                  <div className="saved-order-line" key={p.id}><span>{productDisplayName(p.name)}</span><strong>{o.quantities[p.id]}個</strong></div>)}
+                  <div className="saved-order-line" key={p.id}><span>{productDisplayName(p.name)}</span><strong>{o.quantities[p.id]}個</strong>
+                    {r.status!=='入力中'&&(o.quantities[p.id]-(o.transferredQuantities?.[p.id]||0)>0)&&
+                      <button type="button" className="text-action" onClick={()=>setTransferTarget({buyerId:id,productId:p.id})}>販売用へ振替 ›</button>}
+                    <OrderTransferHistory sourceRound={r} buyerId={id} product={p}/>
+                  </div>)}
                 {!r.products.some(p => (o.quantities[p.id] || 0) > 0) && <small>注文商品はありません</small>}
                 <button type="button" className="text-action" onClick={() => choose(id)}>注文を編集 ›</button>
               </div>
             </details>
           ))}
+          {transferTarget&&<OrderTransfer sourceRound={r} buyerId={transferTarget.buyerId}
+            product={r.products.find(p=>p.id===transferTarget.productId)} onClose={()=>setTransferTarget(null)}/>}
         </>
       )}
       {stage === "注文" && PURPOSES.includes(tab) && <div className="purpose-next" aria-label="ほかの注文用途">
