@@ -50,7 +50,7 @@ export function moveStock(s,source,qty,marketId=null,price=source.price){
 }
 // A personal order keeps its supplier quantity. Only its claimable delivery
 // is reduced, while the destination receives a linked, non-purchased lot.
-export function transferOrderToSales(s,{sourceRoundId,destinationRoundId,buyerId,productId,qty,reason}){
+export function transferOrderToSales(s,{sourceRoundId,destinationRoundId,buyerId,productId,qty,reason,confirmedCost=null}){
   requireInt(qty,'振替数量',true);
   const source=s.rounds.find(r=>r.id===sourceRoundId),destination=s.rounds.find(r=>r.id===destinationRoundId);
   const order=source?.orders[buyerId],product=source?.products.find(p=>p.id===productId);
@@ -58,6 +58,10 @@ export function transferOrderToSales(s,{sourceRoundId,destinationRoundId,buyerId
     throw Error('元の入荷済み注文と振替先の注文回を確認してください');
   if(product.price==null||order.cutQuantities?.[productId])throw Error('販売価格またはカット指定を先に確認してください');
   if(!String(reason||'').trim())throw Error('振替理由を入力してください');
+  if(confirmedCost!=null){
+    requireInt(confirmedCost,'確認した仕入単価');
+    if(product.cost!=null&&product.cost!==confirmedCost)throw Error('元の注文回の仕入単価と一致しません');
+  }
   const available=(order.deliveredQuantities?.[productId]??order.quantities[productId]??0)-(order.transferredQuantities?.[productId]||0);
   if(qty>available)throw Error('元の個人注文の未振替数を超えています');
   if(s.billingReviews?.some(x=>x.roundId===source.id&&x.buyerId===buyerId) ||
@@ -65,8 +69,10 @@ export function transferOrderToSales(s,{sourceRoundId,destinationRoundId,buyerId
     throw Error('元の請求・現金記録を確認してから振り替えてください');
   if(s.sales.some(x=>!x.void&&s.stocks.some(st=>st.id===x.stockId&&st.roundId===destination.id&&st.productId===productId)))
     throw Error('振替先に同じ商品の販売記録があります。既存販売との重複を照合してください');
+  if(product.cost==null&&confirmedCost!=null)product.cost=confirmedCost;
   const id=crypto.randomUUID(),stockId=crypto.randomUUID();
   const transfer={id,sourceRoundId,destinationRoundId,buyerId,productId,qty,cost:product.cost??null,
+    costSource:confirmedCost!=null?'本人が仕入単価を確認':'元の注文回の商品原価',
     stockId,reason:String(reason).trim(),at:new Date().toISOString()};
   s.orderTransfers??=[];s.orderTransfers.push(transfer);
   order.transferredQuantities??={};order.transferredQuantities[productId]=(order.transferredQuantities[productId]||0)+qty;

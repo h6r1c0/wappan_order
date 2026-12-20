@@ -649,8 +649,8 @@ test('別回へ個人注文を振り替え、元注文と仕入数を残して�
   source.orders.hori={name:'架空購入者',quantities:{galette:1}};
   upgrade(state);const shared={state,revision:1};await backend(context,shared);await login(page);
   await page.locator('.round-list-item').filter({hasText:'2026/05/07'}).click();
+  await page.locator('.stage-trigger').filter({hasText:'注文'}).click();
   await page.getByRole('button',{name:'個人注文',exact:true}).click();
-  await page.getByRole('button',{name:'注文を編集 ›'}).first().click();
   const saved=page.locator('.personal-saved').filter({hasText:'架空購入者'});
   await saved.locator('summary').click();
   await saved.getByRole('button',{name:'販売用へ振替 ›'}).click();
@@ -664,8 +664,8 @@ test('別回へ個人注文を振り替え、元注文と仕入数を残して�
   expect(shared.state.rounds.find(r=>r.id===source.id).orders.hori.transferredQuantities.galette).toBe(1);
   expect(shared.state.rounds.find(r=>r.id===destination.id).stockIds).toHaveLength(0);
   await page.reload();await page.locator('.round-list-item').filter({hasText:'2026/05/07'}).click();
+  await page.locator('.stage-trigger').filter({hasText:'注文'}).click();
   await page.getByRole('button',{name:'個人注文',exact:true}).click();
-  await page.getByRole('button',{name:'注文を編集 ›'}).first().click();
   await page.locator('.personal-saved').filter({hasText:'架空購入者'}).locator('summary').click();
   await expect(page.getByText('販売用へ振替 1個')).toBeVisible();
 });

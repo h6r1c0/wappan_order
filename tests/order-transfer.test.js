@@ -57,3 +57,11 @@ test('同じ注文回への振替も追加発注と区別し、原価未確認�
   assert.equal(s.stocks.find(x=>x.id===record.stockId).cost,null);
   validate(s);
 });
+
+test('元の納品書で確認した仕入単価を振替時に一度入力し、元商品と持込在庫へつなぐ',()=>{
+  const {s,from,to}=setup();from.products.find(p=>p.id==='galette').cost=null;
+  const record=transferOrderToSales(s,{sourceRoundId:from.id,destinationRoundId:to.id,buyerId:'hori',productId:'galette',qty:1,reason:'販売へ',confirmedCost:120});
+  assert.equal(from.products.find(p=>p.id==='galette').cost,120);
+  assert.equal(s.stocks.find(x=>x.id===record.stockId).cost,120);
+  assert.equal(roundCost(s,from),80);validate(s);
+});
