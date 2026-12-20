@@ -4,6 +4,7 @@ import fs from 'node:fs/promises';
 import {PGlite} from '@electric-sql/pglite';
 import {initialState,newRound,addSale,validate} from '../src/domain.js';
 import {upgrade,transferOrderToSales} from '../src/commerce.js';
+import {receiveCollection} from '../src/collection-workflow.js';
 
 test('DB: 個人注文から別回の持込販売へ振り替えた保存状態を検証する',async()=>{
   const db=new PGlite();
@@ -19,7 +20,8 @@ test('DB: 個人注文から別回の持込販売へ振り替えた保存状態�
   Object.assign(from.products.find(p=>p.id==='galette'),{price:420,cost:120});
   from.orders.hori={name:'架空購入者',quantities:{galette:1}};upgrade(s);
   const moved=transferOrderToSales(s,{sourceRoundId:from.id,destinationRoundId:to.id,buyerId:'hori',productId:'galette',qty:1,reason:'受取できないため販売へ'});
-  addSale(s,s.stocks.find(x=>x.id===moved.stockId),{date:to.date,qty:1,paid:true});
+  addSale(s,s.stocks.find(x=>x.id===moved.stockId),{date:to.date,qty:1,destinationType:'buyer',paymentStatus:'later',buyerId:'asano',chargeRoundId:to.id});
+  receiveCollection(s,{roundId:to.id,buyerId:'asano',received:420});
   validate(s);
   assert.equal((await db.query('select public.wappan_validate($1) as checked',[s])).rows.length,1);
   await db.close();

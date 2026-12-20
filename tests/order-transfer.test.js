@@ -1,7 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {initialState,newRound,orderAmount,productTotals,collections,roundCost,report,stockRemaining,addSale,validate} from '../src/domain.js';
+import {initialState,newRound,orderAmount,productTotals,collections,collectionPosition,roundCost,report,stockRemaining,addSale,validate} from '../src/domain.js';
 import {upgrade,deliveryTotals,salesOrderQuantities,transferOrderToSales,correctOrderToSalesTransfer} from '../src/commerce.js';
+import {receiveCollection} from '../src/collection-workflow.js';
 
 const setup=()=>{
   const s=initialState(),from=newRound(s,'2026-05-07'),to=newRound(s,'2026-05-21');
@@ -38,6 +39,23 @@ test('未販売なら履歴を残して取消し、元の請求対象へ戻す',
   assert.equal(record.history.length,1);assert.equal(orderAmount(from,from.orders.hori),420);
   assert.equal(s.stocks.find(x=>x.id===record.stockId).cancelled,true);
   assert.equal(roundCost(s,from),200);validate(s);
+});
+
+test('振替先で実購入者に販売し、その回の請求・受取へ一度だけつながる',()=>{
+  const {s,from,to}=setup();
+  const moved=transferOrderToSales(s,{sourceRoundId:from.id,destinationRoundId:to.id,buyerId:'hori',productId:'galette',qty:1,reason:'受取できず販売へ'});
+  const stock=s.stocks.find(x=>x.id===moved.stockId);
+  addSale(s,stock,{date:to.date,qty:1,destinationType:'buyer',paymentStatus:'later',buyerId:'asano',chargeRoundId:to.id});
+  assert.equal(collections(s,'','',from.id).find(x=>x.id==='hori'),undefined);
+  assert.equal(collections(s,'','',to.id).find(x=>x.id==='asano').total,420);
+  const receipt=receiveCollection(s,{roundId:to.id,buyerId:'asano',received:420});
+  const restored=JSON.parse(JSON.stringify(s));
+  assert.equal(restored.collectionEntries.filter(x=>x.id===receipt.id).length,1);
+  assert.equal(collectionPosition(restored,to.id,'asano').received,420);
+  assert.equal(collectionPosition(restored,to.id,'asano').balance,0);
+  assert.equal(restored.rounds.find(x=>x.id===from.id).orders.hori.quantities.galette,1);
+  assert.equal(restored.rounds.find(x=>x.id===to.id).stockIds.includes(stock.id),false);
+  validate(restored);
 });
 
 test('請求済み、重複販売、元の注文以上の振替を拒否する',()=>{
