@@ -576,7 +576,8 @@ export function SaleEditor({ stock, onClose }) {
     state.rounds.find((r) => r.stockIds.includes(stock.id)) ||
     state.rounds.find(
       (r) => stock.eventId && r.eventIds.includes(stock.eventId),
-    );
+    ) ||
+    state.rounds.find((r) => r.id === stock.roundId && stock.sourceOrderTransferId);
   const market=state.markets.find(m=>m.id===stock.marketId);
   const [entry, set] = useState({
     date: today(),
