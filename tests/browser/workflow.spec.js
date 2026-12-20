@@ -633,7 +633,7 @@ test('複数端末: 古いrevisionの保存は拒否して最新データを守�
     await b.getByRole('button',{name:'注文回を作成'}).click();
     await b.getByLabel('納品予定日').fill('2026-09-18');
     await b.getByRole('button',{name:'この納品日で注文を始める'}).click();
-    await expect(b.getByRole('alert')).toContainText('別の係が先に保存しました');
+    await expect(b.getByRole('alert')).toContainText('共有データが更新されました');
     expect(shared.state.rounds.map(r=>r.date)).toEqual(['2026-09-11']);
     await b.getByRole('button',{name:'お知らせを閉じる'}).click();
     await b.getByRole('dialog').getByRole('button',{name:'閉じる'}).click();
@@ -668,6 +668,35 @@ test('別回へ個人注文を振り替え、元注文と仕入数を残して�
   await page.getByRole('button',{name:'個人注文',exact:true}).click();
   await page.locator('.personal-saved').filter({hasText:'架空購入者'}).locator('summary').click();
   await expect(page.getByText('販売用へ振替 1個')).toBeVisible();
+});
+
+test('一人の集金中に無関係な保存が入っても未収と今回分を続けて記録し再読込できる',async({page,context})=>{
+  const state=initialState();
+  const old=newRound(state,'2026-05-07',true),current=newRound(state,'2026-05-21',true);
+  for(const [round,amount] of [[old,570],[current,350]]){
+    round.collectionLive=true;round.status='納品済み';round.shortageConfirmation='none';
+    round.products=[{id:`item-${amount}`,name:'架空商品',price:amount,cost:100,category:'パン'}];
+    round.orders.hori={name:'堀',quantities:{[`item-${amount}`]:1}};
+    state.rounds.push(round);
+  }
+  upgrade(state);
+  const shared={state,revision:1};await backend(context,shared);await login(page);
+  await page.locator('.round-list-item').filter({hasText:'2026/05/21'}).click();
+  await page.locator('.stage-4 > .stage-trigger').click();
+  const row=page.locator('.collection-entry[data-buyer="hori"]');
+  await expect(row.getByRole('button',{name:'未収分受取'})).toBeVisible();
+  shared.state=structuredClone(shared.state);shared.state.products[0].name+='（別の作業）';shared.revision++;
+  await row.getByRole('button',{name:'未収分受取'}).click();
+  await expect.poll(()=>shared.state.collectionEntries.filter(e=>e.buyerId==='hori').length).toBe(1);
+  expect(shared.state.collectionEntries.at(-1)).toMatchObject({received:570,itemId:`round:${old.id}:hori`});
+  await row.getByRole('button',{name:'全額受取'}).click();
+  await expect.poll(()=>shared.state.collectionEntries.filter(e=>e.buyerId==='hori').length).toBe(2);
+  expect(shared.state.collectionEntries.at(-1)).toMatchObject({received:350,itemId:`round:${current.id}:hori`});
+  expect(shared.state.products[0].name).toContain('別の作業');
+  await page.reload();await page.locator('.round-list-item').filter({hasText:'2026/05/21'}).click();
+  await page.locator('.stage-4 > .stage-trigger').click();
+  await expect(page.locator('.collection-entry[data-buyer="hori"] .collection-open')).toContainText('受取済み');
+  expect(shared.state.collectionEntries.filter(e=>e.buyerId==='hori').map(e=>e.received)).toEqual([570,350]);
 });
 
 test('スライスは独立商品で選び、販売用の個人注文数を参照する', async ({page,context}) => {
