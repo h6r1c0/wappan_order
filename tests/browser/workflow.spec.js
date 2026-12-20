@@ -1793,7 +1793,7 @@ test('貼り付け：保存失敗と明示クリアで未保存内容と保存�
  await dialog.getByRole('textbox',{name:'注文内容',exact:true}).fill('ホリ\n黒糖ブレッド 2');
  await dialog.getByRole('button',{name:'取込内容を確認'}).click();
  shared.saveMode='reject-once';await dialog.getByRole('button',{name:'保存',exact:true}).click();
- expect(shared.state.rounds[0].orders.hori.quantities.brown||0).not.toBe(2);
+ expect(shared.state.rounds[0].orders.hori?.quantities?.brown||0).not.toBe(2);
  await expect(dialog.getByRole('textbox',{name:'注文内容',exact:true})).toHaveValue('ホリ\n黒糖ブレッド 2');
  await dialog.getByRole('button',{name:'保存',exact:true}).click();
  expect(shared.state.rounds[0].orders.hori.quantities.brown).toBe(2);
