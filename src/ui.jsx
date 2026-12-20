@@ -130,11 +130,11 @@ function lockPageScroll() {
     window.scrollTo(0, restoreTo);
   };
 }
-export function Modal({ title, children, onClose }) {
+export function Modal({ title, children, onClose, closeMessage="未保存の入力を破棄して閉じますか？" }) {
   const [dirty, setDirty] = useState(false);
   useLayoutEffect(() => lockPageScroll(), []);
   const close = () => {
-    if (!dirty || confirm("未保存の入力を破棄して閉じますか？")) onClose();
+    if (!dirty || confirm(closeMessage)) onClose();
   };
   return (
     <div

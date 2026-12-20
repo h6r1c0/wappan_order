@@ -30,10 +30,36 @@ test('未登録の購入者名の後に続く商品を直前の購入者へ誤�
  const {s,r}=fixture();
  const rows=parseBatchOrder('ホリ\n黒糖ブレッド 1\n山田花子\nミルクスティックパン 2',s,r);
  assert.equal(rows[0].buyerId,'hori');
- assert.equal(rows[1].productId,'');
- assert.equal(rows[2].buyerId,'');
+ assert.equal(rows.length,2);
+ assert.equal(rows[1].productId,'milk');
+ assert.equal(rows[1].buyerId,'');
+ assert.equal(rows[1].buyerName,'山田花子');
  assert.throws(()=>applyBatchOrder(s,r.id,rows),/確認/);
  assert.equal(Object.keys(r.orders).length,0);
+});
+test('未登録購入者の複数商品、園内販売、既存購入者、おやつを見出しごとに分けて部分保存',()=>{
+ const {s,r}=fixture();
+ const text='架空新規\n黒糖ブレッド 2\nミルクスティックパン 1\n園内販売\n黒糖ブレッド 3\nホリ\nミルクスティックパン 2\nおやつ用\n黒糖ブレッド 1';
+ const rows=parseBatchOrder(text,s,r);
+ assert.deepEqual(rows.map(x=>[x.kind,x.buyerName,x.qty]),[
+  ['personal','架空新規',2],['personal','架空新規',1],['sales','',3],['personal','ホリ',2],['snack','',1]]);
+ assert.equal(rows.some(x=>x.raw==='園内販売'||x.raw==='架空新規'),false);
+ const partial=rows.map(x=>({...x,held:x.buyerName==='架空新規'}));
+ assert.equal(applyBatchOrder(s,r.id,partial),3);validate(s);
+ assert.equal(r.pendingImports.length,2);assert.deepEqual(r.pendingImports.map(x=>x.buyerName),['架空新規','架空新規']);
+ assert.equal(salesOrderQuantities(s,r.id).brown,3);assert.equal(snackOrderQuantities(s,r.id).brown,1);
+ const id='new-qa';s.buyers.push({id,name:'架空新規',kana:'かくうしんき',active:true,fixed:[]});
+ const rest=r.pendingImports.map(x=>({...x,pendingId:x.id,buyerId:id,productId:rows.find(y=>y.raw===x.raw).productId,held:false}));
+ assert.equal(applyBatchOrder(s,r.id,rest),2);validate(s);
+ assert.equal(r.pendingImports.length,0);assert.equal(r.orders[id].quantities.brown,2);assert.equal(r.orders[id].quantities.milk,1);
+ assert.equal(r.orders.hori.quantities.milk,2);
+ assert.throws(()=>applyBatchOrder(s,r.id,rows.map(x=>({...x,buyerId:x.buyerName==='架空新規'?id:x.buyerId}))),/登録済み|取込済み/);
+});
+test('確認済みの商品表記は貼り付けでも同じ商品IDを選び、異なる販売単位を推測しない',()=>{
+ const {s,r}=fixture();
+ r.products.push({id:'twist-old',name:'ツイストドーナツ 2個',sourceName:'ツイストドーナツ 2個入り',verifiedImportNames:['ツイストドーナツ 2本'],price:220});
+ assert.equal(parseBatchOrder('ホリ\nツイストドーナツ 2本 2',s,r)[0].productId,'twist-old');
+ assert.equal(parseBatchOrder('ホリ\nツイストドーナツ 3個 2',s,r)[0].productId,'');
 });
 test('名前：商品数量のLINE形式を購入者別に分ける',()=>{
  const {s,r}=fixture();

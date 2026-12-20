@@ -1,3 +1,4 @@
+import {matchedProduct} from './product-match.js';
 const norm=s=>String(s).normalize('NFKC').replace(/(\d+)個入り/g,'$1個').replace(/[\s　・･]/g,'').toLowerCase();
 const pack=s=>String(s).normalize('NFKC').match(/(\d+)\s*個(?:入り)?|[（(](\d+)[）)]/)?.slice(1).find(Boolean)||'';
 export const samePack=(raw,product)=>!pack(raw)||!(pack(product.sourceName)||pack(product.name))||(pack(product.sourceName)||pack(product.name))===pack(raw);
@@ -32,6 +33,8 @@ export function candidates(raw,items,aliases={}){
  const key=norm(raw), alias=aliases[key];
  const compatible=p=>!pack(raw)||(pack(p.sourceName)||pack(p.name))===pack(raw);
  if(alias&&items.some(p=>p.id===alias&&compatible(p)))return items.filter(p=>p.id===alias);
+ const verified=matchedProduct(items,raw);
+ if(verified&&compatible(verified))return [verified];
  const exact=items.filter(p=>norm(p.name)===key&&compatible(p));if(exact.length)return exact;
  if(key.length<2)return [];
  return items.filter(p=>compatible(p)&&norm(p.name).includes(key));
