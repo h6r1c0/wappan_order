@@ -1,6 +1,6 @@
 import React,{useEffect,useState} from 'react';
 import {Modal,Field,Button,useApp,BuyerPicker} from './ui.jsx';
-import {parseBatchOrder,applyBatchOrder,dismissPendingImport,addSpecialProduct,specialSaleReference,batchRowSignature} from './batch-import.js';
+import {parseBatchOrder,applyBatchOrder,dismissPendingImport,addSpecialProduct,specialSaleReference,batchRowSignature,existingBatchOrder} from './batch-import.js';
 import {candidates,productCandidates,relatedProducts,samePack} from './line-import.js';
 import {productDisplayName} from './product-names.js';
 
@@ -30,8 +30,8 @@ export function BatchImport({round,onClose}){
   }));
   const showPending=()=>{if(rows?.length||text){alert('編集中の内容を守るため、現在の確認を保存するか、未保存の作業をクリアしてから保留行を開いてください。');return;}setText('');setRows(pending);setEditing({});};
   const buyerless=rows?.filter(x=>!x.ignored&&x.kind==='personal'&&!x.buyerId&&!x.buyerName)||[];
-  const savable=rows?.filter(x=>!x.ignored&&!x.held&&complete(x)&&!(round.pasteRows||[]).includes(batchRowSignature(x)))||[];
-  const unresolved=rows?.filter(x=>!x.ignored&&(!complete(x)||x.held))||[];
+  const savable=rows?.filter(x=>!x.ignored&&!x.held&&complete(x)&&!existingBatchOrder(state,round,x)&&!(round.pasteRows||[]).includes(batchRowSignature(x)))||[];
+  const unresolved=rows?.filter(x=>!x.ignored&&(!complete(x)||x.held||existingBatchOrder(state,round,x))&&!(round.pasteRows||[]).includes(batchRowSignature(x)))||[];
   const ready=rows?.some(x=>!x.ignored||x.pendingId);
   const group=x=>`${x.kind||'?'}:${x.buyerId||x.buyerName||''}`;
   const clear=()=>{if((text||rows?.length)&&!confirm('この貼り付け作業の未保存内容を消して、最初からやり直しますか？保存済みの注文と保留記録は残ります。'))return;sessionStorage.removeItem(draftKey);setText('');setRows(null);setEditing({});setSpecial({});setBuyerEntry(null);setSavedCount(0);};
@@ -46,7 +46,7 @@ export function BatchImport({round,onClose}){
     </div>}
     <p className="muted">閉じても入力途中の内容はこの端末に残ります。保存済みの注文と保留記録は別に保持されます。</p>
     <textarea aria-label="注文内容" rows="5" value={text} onChange={e=>{setText(e.target.value);setRows(null);}} placeholder={'湯種食パン 1\nメロンパン 2\nガレット 1'} />
-    <div className="inline"><Button secondary disabled={!text.trim()} onClick={()=>{setRows(parseBatchOrder(text,state,round).map(x=>{const row={...x,kind:x.kind||'personal'};return {...row,held:!complete(row)};}));setEditing({});setSavedCount(0);}}>取込内容を確認</Button><button type="button" className="text-action" onClick={clear}>未保存の作業をクリア</button></div>
+    <div className="inline"><Button secondary disabled={!text.trim()} onClick={()=>{if(rows?.length&&!confirm('貼り付け文章を再解析しますか？現在の未保存の行ごとの修正は置き換わります。共有保存済みの注文と保留記録は残ります。'))return;setRows(parseBatchOrder(text,state,round).map(x=>{const row={...x,kind:x.kind||'personal'};return {...row,held:!complete(row)};}));setEditing({});setSavedCount(0);}}>取込内容を確認</Button><button type="button" className="text-action" onClick={clear}>未保存の作業をクリア</button></div>
     {rows&&<>
       <h3>登録前の確認</h3>
       {rows.some(x=>x.held&&!x.ignored)&&<p role="status" className="batch-held-summary">保留 {rows.filter(x=>x.held&&!x.ignored).length}行：{rows.filter(x=>x.held&&!x.ignored).map(x=>x.productName||x.raw).join('、')}</p>}
@@ -70,7 +70,7 @@ export function BatchImport({round,onClose}){
             <div className="batch-import-line">
               <span className="batch-import-name">{matched?productDisplayName(matched.name):row.productName||row.raw}</span>
               <span className="batch-import-qty">{row.qty||'—'}個</span>
-              <span className={`batch-import-state ${row.held&&!row.ignored?'held':''}`}>{row.ignored?'除外':(round.pasteRows||[]).includes(batchRowSignature(row))?'保存済み':row.held?'保留':complete(row)?'保存対象':'要確認'}</span>
+              <span className={`batch-import-state ${row.held&&!row.ignored?'held':''}`}>{row.ignored?'除外':(round.pasteRows||[]).includes(batchRowSignature(row))?'保存済み':existingBatchOrder(state,round,row)?'保留（登録済みを確認）':row.held?'保留':complete(row)?'保存対象':'要確認'}</span>
               <button type="button" className="text-action" aria-label={`${row.raw}を編集`} onClick={()=>setEditing({...editing,[i]:!editing[i]})}>{editing[i]?'閉じる':'編集'}</button>
             </div>
             {(editing[i]||!row.held&&!row.ignored&&!complete(row))&&<div className="batch-import-fields">
@@ -97,7 +97,7 @@ export function BatchImport({round,onClose}){
       })}
       <p className="muted">保存対象 {savable.length}行／残る保留・要確認 {unresolved.length}行。保留は発注・請求に入りません。</p>
       <Button disabled={!ready||(!savable.length&&!unresolved.some(x=>!x.pendingId)&&!rows.some(x=>x.ignored&&x.pendingId))} onClick={async()=>{
-        const normalized=rows.map(x=>({...x,ignored:x.ignored||(round.pasteRows||[]).includes(batchRowSignature(x)),held:!x.ignored&&(x.held||!complete(x))}));
+        const normalized=rows.map(x=>({...x,ignored:x.ignored||(round.pasteRows||[]).includes(batchRowSignature(x)),held:!x.ignored&&(x.held||!complete(x)||existingBatchOrder(state,round,x)),holdReason:existingBatchOrder(state,round,x)?'登録済み注文と照合':x.holdReason||''}));
         let kept=[];const count=savable.length;
         if(await save(s=>{applyBatchOrder(s,round.id,normalized);kept=structuredClone(s.rounds.find(r=>r.id===round.id).pendingImports||[]);},'貼り付け注文と保留行を保存')){
           setSavedCount(n=>n+count);

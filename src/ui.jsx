@@ -271,13 +271,14 @@ export function BuyerPicker({
     return candidates.some(b=>buyerGroup(b)==='あ') ? 'あ' : buyerGroup(candidates.slice().sort(buyerCompare)[0]||{name:''});
   });
   const [name, setName] = useState(suggestedName);
-  const [reading, setReading] = useState('');
+  const [reading, setReading] = useState(() => /^[ぁ-ゖァ-ヺー\s]+$/u.test(suggestedName) ? kana(suggestedName) : '');
   const [adding, setAdding] = useState(!!suggestedName);
   const [separatePerson,setSeparatePerson] = useState(false);
   const imeReading=useRef({value:'',reading:'',eligible:false});
   useEffect(() => {
     if (!suggestedName) return;
     setName(suggestedName);
+    if (/^[ぁ-ゖァ-ヺー\s]+$/u.test(suggestedName)) setReading(kana(suggestedName));
     setAdding(true);
   }, [suggestedName]);
   const suggestedKey = normalize(name);

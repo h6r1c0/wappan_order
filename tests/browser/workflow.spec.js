@@ -402,6 +402,7 @@ test('10月初回のExcel準備と同月再利用、LINE候補、固定注文追
   await page.getByRole('button',{name:'取込内容を確認'}).click();
   await expect(page.getByRole('dialog').getByText('個人注文・ホリ')).toBeVisible();
   await page.getByRole('dialog').getByRole('button',{name:'保存',exact:true}).click();
+  page.once('dialog',d=>d.accept());
   await page.getByRole('dialog').getByRole('button',{name:'閉じる',exact:true}).click();
   await page.getByRole('button',{name:'‹ 注文一覧へ'}).click();
   await openRound(page,'2026-10-30');
@@ -1747,6 +1748,7 @@ test('貼り付け：未登録者の複数商品と園内販売を部分保存�
  const s=preparedState(),r=newRound(s,'2026-11-27');s.rounds.push(r);
  const shared={state:s,revision:0};await backend(context,shared);await login(page);
  await page.locator('.round-list-item').filter({hasText:'2026/11/27'}).click();
+ await page.locator('.stage-1 > .stage-trigger').click();
  await page.getByRole('button',{name:'注文内容を貼り付け'}).click();
  const dialog=page.getByRole('dialog');
  const original='架空新規\n黒糖ブレッド 2\nミルクスティックパン 1\n園内販売\n黒糖ブレッド 3\nホリ\nミルクスティックパン 2\nおやつ用\n黒糖ブレッド 1';
@@ -1760,7 +1762,7 @@ test('貼り付け：未登録者の複数商品と園内販売を部分保存�
  expect(salesOrderQuantities(shared.state,r.id).brown).toBe(3);
  expect(snackOrderQuantities(shared.state,r.id).brown).toBe(1);
  await expect(dialog.getByRole('button',{name:'架空新規さんを登録・選択'})).toBeVisible();
- await page.reload();await page.locator('.round-list-item').filter({hasText:'2026/11/27'}).click();
+ await page.reload();await page.locator('.round-list-item').filter({hasText:'2026/11/27'}).click();await page.locator('.stage-1 > .stage-trigger').click();
  await page.getByRole('button',{name:'注文内容を貼り付け'}).click();
  await expect(dialog.getByRole('button',{name:'架空新規さんを登録・選択'})).toBeVisible();
  await dialog.getByRole('button',{name:'架空新規さんを登録・選択'}).click();
@@ -1775,7 +1777,7 @@ test('貼り付け：未登録者の複数商品と園内販売を部分保存�
  await dialog.getByRole('textbox',{name:'注文内容',exact:true}).fill('未保存の文章 1');
  page.once('dialog',d=>d.accept());await dialog.getByRole('button',{name:'未保存の作業をクリア'}).click();
  await expect(dialog.getByRole('textbox',{name:'注文内容',exact:true})).toHaveValue('');
- await page.reload();await page.locator('.round-list-item').filter({hasText:'2026/11/27'}).click();
+ await page.reload();await page.locator('.round-list-item').filter({hasText:'2026/11/27'}).click();await page.locator('.stage-1 > .stage-trigger').click();
  await page.getByRole('button',{name:'注文内容を貼り付け'}).click();
  await expect(page.getByRole('dialog').getByRole('textbox',{name:'注文内容',exact:true})).toHaveValue('');
  expect(shared.state.rounds[0].orders[buyer.id].quantities.brown).toBe(2);
@@ -1785,6 +1787,7 @@ test('貼り付け：保存失敗と明示クリアで未保存内容と保存�
  const s=preparedState(),r=newRound(s,'2026-11-27');s.rounds.push(r);
  const shared={state:s,revision:0};await backend(context,shared);await login(page);
  await page.locator('.round-list-item').filter({hasText:'2026/11/27'}).click();
+ await page.locator('.stage-1 > .stage-trigger').click();
  await page.getByRole('button',{name:'注文内容を貼り付け'}).click();
  const dialog=page.getByRole('dialog');
  await dialog.getByRole('textbox',{name:'注文内容',exact:true}).fill('ホリ\n黒糖ブレッド 2');
@@ -1797,7 +1800,7 @@ test('貼り付け：保存失敗と明示クリアで未保存内容と保存�
  await dialog.getByRole('textbox',{name:'注文内容',exact:true}).fill('架空の未保存 1');
  page.once('dialog',d=>d.accept());await dialog.getByRole('button',{name:'未保存の作業をクリア'}).click();
  expect(shared.state.rounds[0].orders.hori.quantities.brown).toBe(2);
- await dialog.getByRole('button',{name:'閉じる',exact:true}).click();
+ page.once('dialog',d=>d.accept());await dialog.getByRole('button',{name:'閉じる',exact:true}).click();
  await page.getByRole('button',{name:'注文内容を貼り付け'}).click();
  await expect(page.getByRole('dialog').getByRole('textbox',{name:'注文内容',exact:true})).toHaveValue('');
 });

@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {initialState,newRound,validate} from '../src/domain.js';
 import {salesOrderQuantities,snackOrderQuantities} from '../src/commerce.js';
-import {parseBatchOrder,applyBatchOrder} from '../src/batch-import.js';
+import {parseBatchOrder,applyBatchOrder,existingBatchOrder} from '../src/batch-import.js';
 import {productCandidates,samePack} from '../src/line-import.js';
 
 function fixture(){const s=initialState(),r=newRound(s,'2026-10-16');s.rounds.push(r);return {s,r};}
@@ -60,6 +60,18 @@ test('確認済みの商品表記は貼り付けでも同じ商品IDを選び、
  r.products.push({id:'twist-old',name:'ツイストドーナツ 2個',sourceName:'ツイストドーナツ 2個入り',verifiedImportNames:['ツイストドーナツ 2本'],price:220});
  assert.equal(parseBatchOrder('ホリ\nツイストドーナツ 2本 2',s,r)[0].productId,'twist-old');
  assert.equal(parseBatchOrder('ホリ\nツイストドーナツ 3個 2',s,r)[0].productId,'');
+});
+test('既存の固定注文と同じ商品は保留候補に分け、他の行だけ保存して二重登録しない',()=>{
+ const {s,r}=fixture();
+ r.orders.asano={name:'浅野',quantities:{brown:1}};
+ const rows=parseBatchOrder('浅野\n黒糖ブレッド 1\n園内販売\nミルクスティックパン 2',s,r);
+ assert.equal(existingBatchOrder(s,r,rows[0]),true);
+ assert.equal(existingBatchOrder(s,r,rows[1]),false);
+ assert.equal(applyBatchOrder(s,r.id,rows.map(x=>({...x,held:existingBatchOrder(s,r,x)}))),1);
+ assert.equal(r.orders.asano.quantities.brown,1);
+ assert.equal(salesOrderQuantities(s,r.id).milk,2);
+ assert.equal(r.pendingImports.length,1);
+ validate(s);
 });
 test('名前：商品数量のLINE形式を購入者別に分ける',()=>{
  const {s,r}=fixture();

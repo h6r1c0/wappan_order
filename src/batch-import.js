@@ -5,6 +5,13 @@ import {productDisplayName,productImportIdentity} from './product-names.js';
 
 const clean=x=>String(x||'').normalize('NFKC').trim();
 export const batchRowSignature=x=>JSON.stringify([x.raw,x.kind,x.buyerId||'',x.productId,x.qty]);
+export function existingBatchOrder(state,round,row){
+  if(!row.productId)return false;
+  if(row.kind==='personal')return !!(row.buyerId&&round.orders[row.buyerId]?.quantities?.[row.productId]>0);
+  if(row.kind==='sales')return !!(salesOrderQuantities(state,round.id)[row.productId]>0);
+  if(row.kind==='snack')return !!(snackOrderQuantities(state,round.id)[row.productId]>0);
+  return false;
+}
 // A reported sale from the 2026-10-16 round, offered only as an editable
 // reference. It is never written to master data or other rounds implicitly.
 export function specialSaleReference(round,name){
@@ -97,7 +104,7 @@ export function applyBatchOrder(state,roundId,rows){
   const processed=new Set(rows.filter(x=>x.pendingId).map(x=>x.pendingId));
   round.pendingImports=round.pendingImports.filter(x=>!processed.has(x.id));
   for(const row of held){
-    const record={id:row.pendingId||uid(),raw:String(row.raw).slice(0,1000),productName:String(row.productName||row.raw).slice(0,300),productId:row.productId||'',qty:row.qty,kind:row.kind||'',buyerId:row.buyerId||'',buyerName:row.buyerName||'',at:new Date().toISOString()};
+    const record={id:row.pendingId||uid(),raw:String(row.raw).slice(0,1000),productName:String(row.productName||row.raw).slice(0,300),productId:row.productId||'',qty:row.qty,kind:row.kind||'',buyerId:row.buyerId||'',buyerName:row.buyerName||'',holdReason:row.holdReason||'',at:new Date().toISOString()};
     if(!round.pendingImports.some(x=>x.raw===record.raw&&x.kind===record.kind&&x.buyerId===record.buyerId&&x.buyerName===record.buyerName&&x.qty===record.qty))round.pendingImports.push(record);
   }
   return included.length;
