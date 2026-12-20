@@ -96,7 +96,7 @@ export function BatchImport({round,onClose}){
         </React.Fragment>;
       })}
       <p className="muted">保存対象 {savable.length}行／残る保留・要確認 {unresolved.length}行。保留は発注・請求に入りません。</p>
-      <Button disabled={!ready||(!savable.length&&!unresolved.some(x=>!x.pendingId))} onClick={async()=>{
+      <Button disabled={!ready||(!savable.length&&!unresolved.some(x=>!x.pendingId)&&!rows.some(x=>x.ignored&&x.pendingId))} onClick={async()=>{
         const normalized=rows.map(x=>({...x,ignored:x.ignored||(round.pasteRows||[]).includes(batchRowSignature(x)),held:!x.ignored&&(x.held||!complete(x))}));
         let kept=[];const count=savable.length;
         if(await save(s=>{applyBatchOrder(s,round.id,normalized);kept=structuredClone(s.rounds.find(r=>r.id===round.id).pendingImports||[]);},'貼り付け注文と保留行を保存')){
