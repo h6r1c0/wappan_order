@@ -651,7 +651,7 @@ test('別回へ個人注文を振り替え、元注文と仕入数を残して�
   await page.locator('.round-list-item').filter({hasText:'2026/05/07'}).click();
   await page.locator('.stage-trigger').filter({hasText:'注文'}).click();
   await page.getByRole('button',{name:'個人注文',exact:true}).click();
-  const saved=page.locator('.personal-saved').filter({hasText:'架空購入者'});
+  const saved=page.locator('.personal-saved').first();
   await saved.locator('summary').click();
   await saved.getByRole('button',{name:'販売用へ振替 ›'}).click();
   const modal=page.getByRole('dialog');
@@ -666,7 +666,7 @@ test('別回へ個人注文を振り替え、元注文と仕入数を残して�
   await page.reload();await page.locator('.round-list-item').filter({hasText:'2026/05/07'}).click();
   await page.locator('.stage-trigger').filter({hasText:'注文'}).click();
   await page.getByRole('button',{name:'個人注文',exact:true}).click();
-  await page.locator('.personal-saved').filter({hasText:'架空購入者'}).locator('summary').click();
+  await page.locator('.personal-saved').first().locator('summary').click();
   await expect(page.getByText('販売用へ振替 1個')).toBeVisible();
 });
 
