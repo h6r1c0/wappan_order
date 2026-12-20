@@ -25,10 +25,11 @@ export async function writeWorkspace(revision, state, description) {
     description,
   });
   if (error) {
-    if (error.code === "40001" || error.message.includes("CONFLICT"))
-      throw Error(
-        "別の係が先に保存しました。この入力は保存されていません。入力内容を控え、画面上部の「最新を読込」で更新してから入れ直してください。",
-      );
+    if (error.code === "40001" || error.message.includes("CONFLICT")) {
+      const conflict=Error("共有データが更新されました。受取の保存結果と最新の請求を照合してください。入力は保持しています。");
+      conflict.conflict=true;
+      throw conflict;
+    }
     if(error.code==='42501')throw Error('係としての利用登録が必要です。ログインし直して確認してください。');
     if(/Unknown (event|stock) cost/.test(error.message))throw Error('対象商品の仕入原価が未確定です。納品・精算の原価を確認してください。');
     if(/Missing invoice/.test(error.message))throw Error('納品書の税込合計を入力してください。');
