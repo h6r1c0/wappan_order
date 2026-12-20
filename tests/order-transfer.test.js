@@ -47,6 +47,24 @@ test('請求済み、重複販売、元の注文以上の振替を拒否する',
   assert.throws(()=>transferOrderToSales(s,{sourceRoundId:from.id,destinationRoundId:to.id,buyerId:'hori',productId:'galette',qty:1,reason:'販売へ'}),/請求・現金/);
 });
 
+test('発注済みでも元商品の納品確認前は販売用在庫を作らない',()=>{
+  const {s,from,to}=setup();from.status='注文確定';from.shortageConfirmation=null;
+  assert.throws(()=>transferOrderToSales(s,{sourceRoundId:from.id,destinationRoundId:to.id,buyerId:'hori',productId:'galette',qty:1,reason:'販売へ'}),/入荷済み/);
+  assert.equal(s.orderTransfers.length,0);
+});
+
+test('後の回で元請求に現金・預かりを充当済みなら、元回に直接受取がなくても振替しない',()=>{
+  for(const key of ['collectionAllocations','collectionCredits','collectionReconciliations']){
+    const {s,from,to}=setup();
+    const claimId=`round:${from.id}:hori`;
+    s[key]=key==='collectionAllocations'?[{buyerId:'hori',parts:[{itemId:claimId,amount:420}]}]:
+      key==='collectionCredits'?[{buyerId:'hori',appliedTo:claimId,amount:420}]:
+      [{buyerId:'hori',roundId:from.id,amount:420}];
+    assert.throws(()=>transferOrderToSales(s,{sourceRoundId:from.id,destinationRoundId:to.id,buyerId:'hori',productId:'galette',qty:1,reason:'販売へ'}),/請求・現金/);
+    assert.equal(s.orderTransfers.length,0);
+  }
+});
+
 test('同じ注文回への振替も追加発注と区別し、原価未確認なら利益を確定しない',()=>{
   const {s,from}=setup();
   from.products.find(p=>p.id==='galette').cost=null;

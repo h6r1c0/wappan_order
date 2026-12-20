@@ -50,11 +50,20 @@ export function moveStock(s,source,qty,marketId=null,price=source.price){
 }
 // A personal order keeps its supplier quantity. Only its claimable delivery
 // is reduced, while the destination receives a linked, non-purchased lot.
+function settledOrderClaim(s,roundId,buyerId){
+  const claimId=`round:${roundId}:${buyerId}`;
+  return s.billingReviews?.some(x=>x.roundId===roundId&&x.buyerId===buyerId) ||
+    s.collectionEntries?.some(x=>x.buyerId===buyerId&&(x.roundId===roundId||x.itemId===claimId)) ||
+    s.collectionAllocations?.some(x=>x.buyerId===buyerId&&x.parts?.some(p=>p.itemId===claimId)) ||
+    s.collectionCredits?.some(x=>x.buyerId===buyerId&&x.appliedTo===claimId) ||
+    s.collectionReconciliations?.some(x=>x.buyerId===buyerId&&x.roundId===roundId);
+}
 export function transferOrderToSales(s,{sourceRoundId,destinationRoundId,buyerId,productId,qty,reason,confirmedCost=null}){
   requireInt(qty,'振替数量',true);
   const source=s.rounds.find(r=>r.id===sourceRoundId),destination=s.rounds.find(r=>r.id===destinationRoundId);
   const order=source?.orders[buyerId],product=source?.products.find(p=>p.id===productId);
-  if(!source||!destination||!order||!product||source.test!==destination.test||destination.date<source.date||source.status==='入力中')
+  if(!source||!destination||!order||!product||source.test!==destination.test||destination.date<source.date||
+    !['納品済み','精算済み'].includes(source.status)||!source.shortageConfirmation)
     throw Error('元の入荷済み注文と振替先の注文回を確認してください');
   if(product.price==null||order.cutQuantities?.[productId])throw Error('販売価格またはカット指定を先に確認してください');
   if(!String(reason||'').trim())throw Error('振替理由を入力してください');
@@ -64,8 +73,7 @@ export function transferOrderToSales(s,{sourceRoundId,destinationRoundId,buyerId
   }
   const available=(order.deliveredQuantities?.[productId]??order.quantities[productId]??0)-(order.transferredQuantities?.[productId]||0);
   if(qty>available)throw Error('元の個人注文の未振替数を超えています');
-  if(s.billingReviews?.some(x=>x.roundId===source.id&&x.buyerId===buyerId) ||
-    s.collectionEntries?.some(x=>x.roundId===source.id&&x.buyerId===buyerId))
+  if(settledOrderClaim(s,source.id,buyerId))
     throw Error('元の請求・現金記録を確認してから振り替えてください');
   if(s.sales.some(x=>!x.void&&s.stocks.some(st=>st.id===x.stockId&&st.roundId===destination.id&&st.productId===productId)))
     throw Error('振替先に同じ商品の販売記録があります。既存販売との重複を照合してください');
@@ -91,8 +99,7 @@ export function correctOrderToSalesTransfer(s,id,qty,reason){
   if(qty<stock.qty-remaining(s,stock))throw Error('販売・再振替済みの数量は取り消せません');
   const base=order.deliveredQuantities?.[record.productId]??order.quantities[record.productId]??0;
   if(qty>base-(order.transferredQuantities[record.productId]-record.qty))throw Error('元の個人注文の未振替数を超えています');
-  if(s.billingReviews?.some(x=>x.roundId===record.sourceRoundId&&x.buyerId===record.buyerId) ||
-    s.collectionEntries?.some(x=>x.roundId===record.sourceRoundId&&x.buyerId===record.buyerId))
+  if(settledOrderClaim(s,record.sourceRoundId,record.buyerId))
     throw Error('請求・現金記録を確認してから振替を訂正してください');
   record.history??=[];record.history.push({at:new Date().toISOString(),previous:record.qty,updated:qty,reason:String(reason).trim()});
   order.transferredQuantities[record.productId]+=qty-record.qty;record.qty=qty;
