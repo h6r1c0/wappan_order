@@ -3,7 +3,7 @@ import {PDFDocument} from 'pdf-lib';
 import {installPreviewProbe,openPdf,pdfBytes} from './print-preview-helpers.js';
 import { test, expect } from "@playwright/test";
 import { addSale, collections, initialState, newRound, report, stockRemaining, transfer, validate } from "../../src/domain.js";
-import { setSalesOrderQuantities, upgrade } from "../../src/commerce.js";
+import { setSalesOrderQuantities, salesOrderQuantities, snackOrderQuantities, upgrade } from "../../src/commerce.js";
 import { saveOtherSale } from "../../src/other-sales.js";
 import {saveSnackSection} from '../../src/snack-billing.js';
 import {transferStockToSnack} from '../../src/snack-transfer.js';
@@ -402,6 +402,8 @@ test('10月初回のExcel準備と同月再利用、LINE候補、固定注文追
   await page.getByRole('button',{name:'取込内容を確認'}).click();
   await expect(page.getByRole('dialog').getByText('個人注文・ホリ')).toBeVisible();
   await page.getByRole('dialog').getByRole('button',{name:'保存',exact:true}).click();
+  page.once('dialog',d=>d.accept());
+  await page.getByRole('dialog').getByRole('button',{name:'閉じる',exact:true}).click();
   await page.getByRole('button',{name:'‹ 注文一覧へ'}).click();
   await openRound(page,'2026-10-30');
   await expect(page.getByRole('button',{name:'Excelを追加・再取込'})).toBeVisible();
@@ -802,6 +804,22 @@ test('購入者の読みは表示名を変えず五十音索引と検索に使�
   const shared={state:preparedState(),revision:0};
   shared.state.buyers.push({id:'special',name:'山﨑',kana:'やまざき',active:true,fixed:[]});
   await backend(context,shared);await login(page);await openRound(page);
+  await page.locator('.buyer-index').getByRole('button',{name:'あ',exact:true}).click();
+  for(const width of [320,430]){
+    await page.setViewportSize({width,height:812});
+    const selected=page.locator('.buyer-index button.selected');
+    await expect(selected).toHaveText('あ');
+    await selected.scrollIntoViewIfNeeded();
+    const decoration=await selected.evaluate(el=>({mask:getComputedStyle(el,'::after').maskImage,texture:getComputedStyle(el,'::after').backgroundImage}));
+    // Vite inlines the SVG as a data URL; compare it with the established wax edge.
+    const existingMask=await page.locator('.stage.active > .stage-trigger').evaluate(el=>getComputedStyle(el,'::after').maskImage);
+    expect(decoration.mask).not.toBe('none');
+    expect(decoration.mask).toBe(existingMask);
+    expect(decoration.texture).toContain('green-deep.png');
+    expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
+    await page.screenshot({path:`test-results/buyer-index-${width}.png`});
+  }
+  await page.setViewportSize({width:375,height:812});
   await page.locator('.buyer-index').getByRole('button',{name:'や',exact:true}).click();
   await expect(page.getByRole('button',{name:'山﨑',exact:true})).toBeVisible();
   await page.getByPlaceholder('名前を検索').fill('やまざき');
@@ -1733,13 +1751,74 @@ test('11/8レビュー：保留だけを除外して共有保存し、再読込�
  await page.getByRole('button',{name:'浅野を編集'}).click();
  await page.getByLabel('扱い').selectOption('ignore');
  await expect(page.locator('.batch-held-summary')).toHaveCount(0);
- await expect(page.getByText('保存対象 0行／保留 0行')).toBeVisible();
+ await expect(page.getByText('保存対象 0行／残る保留・要確認 0行')).toBeVisible();
  await page.getByRole('button',{name:'保存',exact:true}).click();
  expect(shared.state.rounds[0].pendingImports).toHaveLength(0);
  await page.reload();await page.locator('.round-list-item').click();
  await page.locator('.stage-1 > .stage-trigger').click();
  await page.getByRole('button',{name:'注文内容を貼り付け'}).click();
  await expect(page.getByRole('button',{name:'保留行を確認'})).toHaveCount(0);
+});
+
+test('貼り付け：未登録者の複数商品と園内販売を部分保存し、後から登録・再開・クリア',async({page,context})=>{
+ const s=preparedState(),r=newRound(s,'2026-11-27');s.rounds.push(r);
+ const shared={state:s,revision:0};await backend(context,shared);await login(page);
+ await page.locator('.round-list-item').filter({hasText:'2026/11/27'}).click();
+ await page.locator('.stage-1 > .stage-trigger').click();
+ await page.getByRole('button',{name:'注文内容を貼り付け'}).click();
+ const dialog=page.getByRole('dialog');
+ const original='架空新規\n黒糖ブレッド 2\nミルクスティックパン 1\n園内販売\n黒糖ブレッド 3\nホリ\nミルクスティックパン 2\nおやつ用\n黒糖ブレッド 1';
+ await dialog.getByRole('textbox',{name:'注文内容',exact:true}).fill(original);
+ await dialog.getByRole('button',{name:'取込内容を確認'}).click();
+ await expect(dialog.locator('.batch-import-group')).toContainText(['個人注文・架空新規','販売用','個人注文・ホリ','おやつ用']);
+ await expect(dialog.getByText('保存対象 3行／残る保留・要確認 2行')).toBeVisible();
+ await dialog.getByRole('button',{name:'保存',exact:true}).click();
+ expect(shared.state.rounds[0].pendingImports).toHaveLength(2);
+ expect(shared.state.rounds[0].orders.hori.quantities.milk).toBe(2);
+ expect(salesOrderQuantities(shared.state,r.id).brown).toBe(3);
+ expect(snackOrderQuantities(shared.state,r.id).brown).toBe(1);
+ await expect(dialog.getByRole('button',{name:'架空新規さんを登録・選択'})).toBeVisible();
+ await page.reload();await page.locator('.round-list-item').filter({hasText:'2026/11/27'}).click();await page.locator('.stage-1 > .stage-trigger').click();
+ await page.getByRole('button',{name:'注文内容を貼り付け'}).click();
+ await expect(dialog.getByRole('button',{name:'架空新規さんを登録・選択'})).toBeVisible();
+ await dialog.getByRole('button',{name:'架空新規さんを登録・選択'}).click();
+ await dialog.locator('.buyer-add').getByLabel('よみがな').fill('かくうしんき');
+ await dialog.locator('.buyer-add').getByRole('button',{name:'保存'}).click();
+ await expect(dialog.getByText('保存対象 2行／残る保留・要確認 0行')).toBeVisible();
+ await dialog.getByRole('button',{name:'保存',exact:true}).click();
+ const buyer=shared.state.buyers.find(x=>x.name==='架空新規');
+ expect(buyer).toBeTruthy();expect(shared.state.rounds[0].orders[buyer.id].quantities.brown).toBe(2);
+ expect(shared.state.rounds[0].orders[buyer.id].quantities.milk).toBe(1);
+ expect(shared.state.rounds[0].pendingImports).toHaveLength(0);
+ await dialog.getByRole('textbox',{name:'注文内容',exact:true}).fill('未保存の文章 1');
+ page.once('dialog',d=>d.accept());await dialog.getByRole('button',{name:'未保存の作業をクリア'}).click();
+ await expect(dialog.getByRole('textbox',{name:'注文内容',exact:true})).toHaveValue('');
+ await page.reload();await page.locator('.round-list-item').filter({hasText:'2026/11/27'}).click();await page.locator('.stage-1 > .stage-trigger').click();
+ await page.getByRole('button',{name:'注文内容を貼り付け'}).click();
+ await expect(page.getByRole('dialog').getByRole('textbox',{name:'注文内容',exact:true})).toHaveValue('');
+ expect(shared.state.rounds[0].orders[buyer.id].quantities.brown).toBe(2);
+});
+
+test('貼り付け：保存失敗と明示クリアで未保存内容と保存済み注文を分ける',async({page,context})=>{
+ const s=preparedState(),r=newRound(s,'2026-11-27');s.rounds.push(r);
+ const shared={state:s,revision:0};await backend(context,shared);await login(page);
+ await page.locator('.round-list-item').filter({hasText:'2026/11/27'}).click();
+ await page.locator('.stage-1 > .stage-trigger').click();
+ await page.getByRole('button',{name:'注文内容を貼り付け'}).click();
+ const dialog=page.getByRole('dialog');
+ await dialog.getByRole('textbox',{name:'注文内容',exact:true}).fill('ホリ\n黒糖ブレッド 2');
+ await dialog.getByRole('button',{name:'取込内容を確認'}).click();
+ shared.saveMode='reject-once';await dialog.getByRole('button',{name:'保存',exact:true}).click();
+ expect(shared.state.rounds[0].orders.hori?.quantities?.brown||0).not.toBe(2);
+ await expect(dialog.getByRole('textbox',{name:'注文内容',exact:true})).toHaveValue('ホリ\n黒糖ブレッド 2');
+ await dialog.getByRole('button',{name:'保存',exact:true}).click();
+ expect(shared.state.rounds[0].orders.hori.quantities.brown).toBe(2);
+ await dialog.getByRole('textbox',{name:'注文内容',exact:true}).fill('架空の未保存 1');
+ page.once('dialog',d=>d.accept());await dialog.getByRole('button',{name:'未保存の作業をクリア'}).click();
+ expect(shared.state.rounds[0].orders.hori.quantities.brown).toBe(2);
+ page.once('dialog',d=>d.accept());await dialog.getByRole('button',{name:'閉じる',exact:true}).click();
+ await page.getByRole('button',{name:'注文内容を貼り付け'}).click();
+ await expect(page.getByRole('dialog').getByRole('textbox',{name:'注文内容',exact:true})).toHaveValue('');
 });
 
 test('11/9レビュー：別注文回の未収を保ち、購入者への販売とレモン外部1個を保存・再読込・集金照合',async({page,context})=>{

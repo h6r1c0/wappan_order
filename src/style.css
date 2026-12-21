@@ -3092,3 +3092,8 @@ main[data-page='集計'] .hero progress::-webkit-progress-bar {background:#385c7
   .stage-content .purpose-grid .purpose {min-height:48px;}
   .round-chart-detail {background:#f1f6fa;border-radius:8px;padding:8px;line-height:1.55;}
 }
+/* Reuse the established crayon stroke for compact selection indexes. */
+.buyer-index button.selected,
+.settings-nav button[aria-selected='true'] { position:relative; border-bottom-color:transparent; }
+.buyer-index button.selected::after,
+.settings-nav button[aria-selected='true']::after { content:'';position:absolute;left:3px;right:3px;bottom:1px;height:5px;background:#286c47 url('./assets/pencil/green-deep.png') center/100% 100% no-repeat;mask:url('./assets/crayon-underline.svg') center/100% 100% no-repeat;pointer-events:none; }

@@ -4,6 +4,14 @@ import {uid,snapshot} from './domain.js';
 import {productDisplayName,productImportIdentity} from './product-names.js';
 
 const clean=x=>String(x||'').normalize('NFKC').trim();
+export const batchRowSignature=x=>JSON.stringify([x.raw,x.kind,x.buyerId||'',x.productId,x.qty]);
+export function existingBatchOrder(state,round,row){
+  if(!row.productId)return false;
+  if(row.kind==='personal')return !!(row.buyerId&&round.orders[row.buyerId]?.quantities?.[row.productId]>0);
+  if(row.kind==='sales')return !!(salesOrderQuantities(state,round.id)[row.productId]>0);
+  if(row.kind==='snack')return !!(snackOrderQuantities(state,round.id)[row.productId]>0);
+  return false;
+}
 // A reported sale from the 2026-10-16 round, offered only as an editable
 // reference. It is never written to master data or other rounds implicitly.
 export function specialSaleReference(round,name){
@@ -13,36 +21,37 @@ export function specialSaleReference(round,name){
 const section=line=>{
   const heading=line.replace(/^[【\[]|[】\]]$/g,'').trim();
   if(/^(?:個人注文|個人分)$/.test(heading))return 'personal';
-  if(/^(?:販売|販売用|園内販売用)(?:[・･／/]\s*.+)?$/.test(heading))return 'sales';
+  if(/^(?:販売|販売用|園内販売|園内販売用)(?:[・･／/]\s*.+)?$/.test(heading))return 'sales';
   if(/^(?:おやつ|おやつ用)(?:[・･／/]\s*.+)?$/.test(heading))return 'snack';
   return null;
 };
 export function parseBatchOrder(text,state,round){
-  let kind=null,buyerId='';const rows=[];
-  for(const rawLine of String(text).split(/\r?\n/)){
+  let kind=null,buyerId='',buyerName='';const rows=[];
+  const input=String(text).split(/\r?\n/);
+  for(let lineIndex=0;lineIndex<input.length;lineIndex++){
+    const rawLine=input[lineIndex];
     let line=clean(rawLine).replace(/^[・●]\s*/,'').replace(/[。！!]+$/,'');if(!line)continue;
-    const next=section(line);if(next){kind=next;buyerId='';continue;}
+    const next=section(line);if(next){kind=next;buyerId='';buyerName='';continue;}
     const inline=line.match(/^([^:：]+)[:：]\s*(.+)$/);
     if(inline&&(kind==='personal'||!kind)){
       const names=candidates(inline[1].replace(/(?:さん|様)$/,'').trim(),state.buyers.filter(b=>!b.testOnly||round.test),state.aliases?.buyers);
-      if(names.length===1){kind='personal';buyerId=names[0].id;line=inline[2].trim();}
-      else {buyerId='';kind='personal';}
+      if(names.length===1){kind='personal';buyerId=names[0].id;buyerName=names[0].name;line=inline[2].trim();}
+      else {buyerId='';buyerName=inline[1].trim();kind='personal';line=inline[2].trim();}
     }
     const name=line.replace(/^(?:購入者|お名前|名前)\s*[:：]\s*/,'').replace(/(?:さん|様)$/,'').trim();
     const people=candidates(name,state.buyers.filter(b=>!b.testOnly||round.test),state.aliases?.buyers);
-    if((kind==='personal'||!kind)&&people.length===1&&(!/\d/.test(name)||/^\w+$/.test(name))){kind='personal';buyerId=people[0].id;continue;}
+    if(people.length===1&&(!/\d/.test(name)||/^\w+$/.test(name))){kind='personal';buyerId=people[0].id;buyerName=people[0].name;continue;}
     const match=line.match(/^(.+?)\s*(?:[×x✕*]\s*)?(\d+)\s*(?:個|袋|本|点)?\s*$/);
     const productName=match?.[1]?.replace(/[×x✕*]\s*$/,'').trim()||line;
     const productQuery=/\d+\s*個\s*$/.test(line)&&!/\d+\s*個/.test(productName)?line:productName;
     const options=productCandidates(productQuery,round.products,state.aliases?.products);
     const exact=candidates(productQuery,round.products,state.aliases?.products);
-    if((kind==='personal'||!kind)&&!match&&!options.length&&looksLikePersonalName(name)){
-      kind='personal';buyerId='';
-      rows.push({raw:line,productName:line,kind:'personal',buyerId:'',productId:'',qty:0,options:[],ignored:false});
-      continue;
+    const following=input.slice(lineIndex+1).find(x=>clean(x));
+    if(!match&&!exact.length&&looksLikePersonalName(name)&&following&&/\d+\s*(?:個|袋|本|点)?\s*$/.test(clean(following))){
+      kind='personal';buyerId='';buyerName=name;continue;
     }
     const qty=match?Number(match[2]):1;
-    rows.push({raw:clean(rawLine),productName,kind:kind||'',buyerId:kind==='personal'?buyerId:'',productId:exact.length===1?exact[0].id:'',qty,options,ignored:false});
+    rows.push({raw:clean(rawLine),productName,kind:kind||'',buyerId:kind==='personal'?buyerId:'',buyerName:kind==='personal'?buyerName:'',productId:exact.length===1?exact[0].id:'',qty,options,ignored:false});
   }
   return rows;
 }
@@ -50,7 +59,7 @@ export function applyBatchOrder(state,roundId,rows){
   const round=state.rounds.find(r=>r.id===roundId);
   if(!round)throw Error('注文回が見つかりません');
   if(round.status!=='入力中')throw Error('確定済みの注文は各工程の訂正操作から変更してください');
-  const signature=x=>JSON.stringify([x.raw,x.kind,x.buyerId||'',x.productId,x.qty]);
+  const signature=batchRowSignature;
   const included=rows.filter(x=>!x.ignored&&!x.held&&!(round.pasteRows||[]).includes(signature(x)));
   const held=rows.filter(x=>x.held&&!x.ignored);
   const excluded=rows.filter(x=>x.ignored);
@@ -95,8 +104,8 @@ export function applyBatchOrder(state,roundId,rows){
   const processed=new Set(rows.filter(x=>x.pendingId).map(x=>x.pendingId));
   round.pendingImports=round.pendingImports.filter(x=>!processed.has(x.id));
   for(const row of held){
-    const record={id:row.pendingId||uid(),raw:String(row.raw).slice(0,1000),productName:String(row.productName||row.raw).slice(0,300),qty:row.qty,kind:row.kind||'',buyerId:row.buyerId||'',at:new Date().toISOString()};
-    if(!round.pendingImports.some(x=>x.raw===record.raw&&x.kind===record.kind&&x.buyerId===record.buyerId&&x.qty===record.qty))round.pendingImports.push(record);
+    const record={id:row.pendingId||uid(),raw:String(row.raw).slice(0,1000),productName:String(row.productName||row.raw).slice(0,300),productId:row.productId||'',qty:row.qty,kind:row.kind||'',buyerId:row.buyerId||'',buyerName:row.buyerName||'',holdReason:row.holdReason||'',at:new Date().toISOString()};
+    if(!round.pendingImports.some(x=>x.raw===record.raw&&x.kind===record.kind&&x.buyerId===record.buyerId&&x.buyerName===record.buyerName&&x.qty===record.qty))round.pendingImports.push(record);
   }
   return included.length;
 }

@@ -130,11 +130,11 @@ function lockPageScroll() {
     window.scrollTo(0, restoreTo);
   };
 }
-export function Modal({ title, children, onClose }) {
+export function Modal({ title, children, onClose, closeMessage="未保存の入力を破棄して閉じますか？" }) {
   const [dirty, setDirty] = useState(false);
   useLayoutEffect(() => lockPageScroll(), []);
   const close = () => {
-    if (!dirty || confirm("未保存の入力を破棄して閉じますか？")) onClose();
+    if (!dirty || confirm(closeMessage)) onClose();
   };
   return (
     <div
@@ -271,13 +271,14 @@ export function BuyerPicker({
     return candidates.some(b=>buyerGroup(b)==='あ') ? 'あ' : buyerGroup(candidates.slice().sort(buyerCompare)[0]||{name:''});
   });
   const [name, setName] = useState(suggestedName);
-  const [reading, setReading] = useState('');
+  const [reading, setReading] = useState(() => /^[ぁ-ゖァ-ヺー\s]+$/u.test(suggestedName) ? kana(suggestedName) : '');
   const [adding, setAdding] = useState(!!suggestedName);
   const [separatePerson,setSeparatePerson] = useState(false);
   const imeReading=useRef({value:'',reading:'',eligible:false});
   useEffect(() => {
     if (!suggestedName) return;
     setName(suggestedName);
+    if (/^[ぁ-ゖァ-ヺー\s]+$/u.test(suggestedName)) setReading(kana(suggestedName));
     setAdding(true);
   }, [suggestedName]);
   const suggestedKey = normalize(name);
