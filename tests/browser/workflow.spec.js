@@ -804,6 +804,18 @@ test('購入者の読みは表示名を変えず五十音索引と検索に使�
   const shared={state:preparedState(),revision:0};
   shared.state.buyers.push({id:'special',name:'山﨑',kana:'やまざき',active:true,fixed:[]});
   await backend(context,shared);await login(page);await openRound(page);
+  for(const width of [320,430]){
+    await page.setViewportSize({width,height:812});
+    const selected=page.locator('.buyer-index button.selected');
+    await expect(selected).toHaveText('あ');
+    await selected.scrollIntoViewIfNeeded();
+    const decoration=await selected.evaluate(el=>({mask:getComputedStyle(el,'::after').maskImage,texture:getComputedStyle(el,'::after').backgroundImage}));
+    expect(decoration.mask).toContain('crayon-underline.svg');
+    expect(decoration.texture).toContain('green-deep.png');
+    expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
+    await page.screenshot({path:`test-results/buyer-index-${width}.png`});
+  }
+  await page.setViewportSize({width:375,height:812});
   await page.locator('.buyer-index').getByRole('button',{name:'や',exact:true}).click();
   await expect(page.getByRole('button',{name:'山﨑',exact:true})).toBeVisible();
   await page.getByPlaceholder('名前を検索').fill('やまざき');

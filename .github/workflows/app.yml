@@ -51,6 +51,7 @@ jobs:
       - run: npx playwright test --browser webkit tests/browser/workflow.spec.js -g '内容量が加わった取込済み商品'
       - run: npx playwright test --browser webkit tests/browser/workflow.spec.js -g '別回へ個人注文を振り替え'
       - run: npx playwright test --browser webkit tests/browser/workflow.spec.js -g '貼り付け：'
+      - run: npx playwright test --browser webkit tests/browser/workflow.spec.js -g '購入者の読みは表示名を変えず'
       - run: npx playwright test
       - run: npm run build
       - uses: actions/upload-pages-artifact@v3
