@@ -804,6 +804,7 @@ test('購入者の読みは表示名を変えず五十音索引と検索に使�
   const shared={state:preparedState(),revision:0};
   shared.state.buyers.push({id:'special',name:'山﨑',kana:'やまざき',active:true,fixed:[]});
   await backend(context,shared);await login(page);await openRound(page);
+  await page.locator('.buyer-index').getByRole('button',{name:'あ',exact:true}).click();
   for(const width of [320,430]){
     await page.setViewportSize({width,height:812});
     const selected=page.locator('.buyer-index button.selected');
