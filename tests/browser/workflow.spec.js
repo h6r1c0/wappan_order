@@ -811,7 +811,10 @@ test('購入者の読みは表示名を変えず五十音索引と検索に使�
     await expect(selected).toHaveText('あ');
     await selected.scrollIntoViewIfNeeded();
     const decoration=await selected.evaluate(el=>({mask:getComputedStyle(el,'::after').maskImage,texture:getComputedStyle(el,'::after').backgroundImage}));
-    expect(decoration.mask).toContain('crayon-underline.svg');
+    // Vite inlines the SVG as a data URL; compare it with the established wax edge.
+    const existingMask=await page.locator('.stage.active > .stage-trigger').evaluate(el=>getComputedStyle(el,'::after').maskImage);
+    expect(decoration.mask).not.toBe('none');
+    expect(decoration.mask).toBe(existingMask);
     expect(decoration.texture).toContain('green-deep.png');
     expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
     await page.screenshot({path:`test-results/buyer-index-${width}.png`});
