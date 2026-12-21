@@ -95,3 +95,20 @@ test('商品候補は表記揺れと括弧の包装単位を扱い、曖昧な�
  assert.equal(row.options.some(p=>p.id==='bread3'),false);
  assert.ok(productCandidates('ゆだね食パン',r.products).length<=5);
 });
+
+test('販売単位の省略・確認済み別名の競合は保留し、明示した本数と個数の確認済み対応だけを選ぶ',()=>{
+ const {s,r}=fixture();
+ r.products.push({id:'qa-one',name:'架空ロール 1個入り'}, {id:'qa-two',name:'架空ロール 2個入り'},
+  {id:'qa-three',name:'架空ロール 3個入り'}, {id:'qa-linked',name:'架空ツイスト 2本',sourceName:'架空ツイスト 2本',verifiedImportNames:['架空ツイスト 2個入り']});
+ const row=text=>parseBatchOrder('園内販売\n'+text,s,r)[0];
+ assert.equal(row('架空ロール ×1').productId,'');
+ for(const [count,id] of [[1,'qa-one'],[2,'qa-two'],[3,'qa-three']]){
+  const x=row(`架空ロール ${count}個入り ×2`);assert.equal(x.productId,id);assert.equal(x.qty,2);
+ }
+ assert.equal(row('架空ロール 4個入り ×1').productId,'');
+ assert.equal(row('架空ツイスト 2個入り ×3').productId,'qa-linked');
+ assert.equal(row('架空ツイスト 3本 ×1').productId,'');
+ assert.equal(samePack('架空ツイスト 3本',r.products.at(-1)),false);
+ r.products.push({id:'qa-competing',name:'架空ツイスト 2個入り'});
+ assert.equal(row('架空ツイスト 2個入り ×3').productId,'');
+});

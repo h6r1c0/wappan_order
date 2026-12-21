@@ -1,6 +1,6 @@
 import {matchedProduct} from './product-match.js';
 const norm=s=>String(s).normalize('NFKC').replace(/(\d+)個入り/g,'$1個').replace(/[\s　・･]/g,'').toLowerCase();
-const pack=s=>String(s).normalize('NFKC').match(/(\d+)\s*個(?:入り)?|[（(](\d+)[）)]/)?.slice(1).find(Boolean)||'';
+const pack=s=>String(s).normalize('NFKC').match(/(\d+)\s*(?:個(?:入り)?|本(?:入り)?)|[（(](\d+)[）)]/)?.slice(1).find(Boolean)||'';
 export const samePack=(raw,product)=>!pack(raw)||!(pack(product.sourceName)||pack(product.name))||(pack(product.sourceName)||pack(product.name))===pack(raw);
 export function relatedProducts(raw,items){
  const name=norm(raw).replace(/\d+個/g,'').replace(/[\d×x✕*]+$/g,'');
@@ -33,11 +33,21 @@ export function candidates(raw,items,aliases={}){
  const key=norm(raw), alias=aliases[key];
  const compatible=p=>!pack(raw)||(pack(p.sourceName)||pack(p.name))===pack(raw);
  if(alias&&items.some(p=>p.id===alias&&compatible(p)))return items.filter(p=>p.id===alias);
- const verified=matchedProduct(items,raw);
- if(verified&&compatible(verified))return [verified];
- const exact=items.filter(p=>norm(p.name)===key&&compatible(p));if(exact.length)return exact;
+ // A confirmed alias and a different exact master name are competing candidates,
+ // not a reason to silently prefer either. Preserve explicit saved aliases above.
+ const direct=items.filter(p=>compatible(p)&&(norm(p.name)===key||
+   p.active!==false&&!p.retiredDuplicate&&[p.sourceName,...(p.verifiedImportNames||[])].some(label=>label&&norm(label)===key)));
+ if(direct.length)return direct;
  if(key.length<2)return [];
- return items.filter(p=>compatible(p)&&norm(p.name).includes(key));
+ const partial=items.filter(p=>compatible(p)&&norm(p.name).includes(key));
+ const verified=matchedProduct(items,raw);
+ if(verified&&compatible(verified)){
+   // Display/import identity may omit "1個". Without an explicit pack or
+   // direct spelling above, multiple pack candidates must remain unresolved.
+   if(!pack(raw)&&partial.some(p=>p.id!==verified.id))return [...new Map([verified,...partial].map(p=>[p.id,p])).values()];
+   return [verified];
+ }
+ return partial;
 }
 export function destinationCandidate(raw,s){
  const text=String(raw||'').trim(),people=candidates(text,s.buyers||[],s.aliases?.buyers);
