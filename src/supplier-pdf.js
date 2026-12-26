@@ -102,10 +102,12 @@ export async function renderSupplierPdf(template,plan,settings,date,{fontBytes,n
     }
   }
   const notes=composeSupplierMessage(settings.greeting,plan.notes,notice);
-  if(template.kind==='sweets'&&notes&&notes.split('\n').length<=2&&notes.split('\n').every(line=>font.widthOfTextAtSize(line,9)<=w-80)){
-    notes.split('\n').forEach((line,i)=>fit(line,40,172+i*13,w-80,9));
-  }else if(template.kind==='bread'&&notes.split('\n').length<=3&&notes.split('\n').every(line=>font.widthOfTextAtSize(line,9)<=w-435)){
-    notes.split('\n').forEach((line,i)=>fit(line,424,528+i*11,w-435,9));
+  // Respect the preprinted contacts and footnotes, not the page width.
+  // The bread original's left footnote protrudes into the communication box.
+  if(template.kind==='sweets'&&notes&&notes.split('\n').length<=2&&notes.split('\n').every(line=>font.widthOfTextAtSize(line,9)<=350)){
+    notes.split('\n').forEach((line,i)=>fit(line,40,172+i*13,350,9));
+  }else if(template.kind==='bread'&&notes.split('\n').length<=3&&notes.split('\n').every(line=>font.widthOfTextAtSize(line,9)<=280)){
+    notes.split('\n').forEach((line,i)=>fit(line,455,528+i*11,280,9));
   }else if(notes){
     const lines=[];
     for(const para of notes.split('\n')){

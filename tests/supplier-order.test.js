@@ -189,3 +189,24 @@ test('通信欄は長文も追加ページで欠落なく保持する',async()=>
  const pdf=await getDocument({data:new Uint8Array(bytes)}).promise;assert.equal(pdf.numPages,4);
  const last=(await (await pdf.getPage(4)).getTextContent()).items.map(x=>x.str).join('');assert.match(last,/検証文70/);
 });
+
+test('通信欄は原本の脚注・連絡先と重ならない幅で判定する',async()=>{
+ const source=await PDFDocument.create();source.addPage([841.89,595.28]);
+ const pdf=toBase64(await source.save());
+ const options={fontBytes:await fs.readFile('src/assets/fonts/NotoSansJP-Regular.ttf')};
+ const date='2026-11-27',plan={issues:[],placements:[],notes:[]};
+ const bread={...template,kind:'bread',pdf,rows:[]};
+ const sweets={...bread,kind:'sweets'};
+ const check=async(t,n,pages)=>{
+   const greeting='連'.repeat(n);
+   const bytes=await renderSupplierPdf(t,plan,{customer:'検証',greeting},date,options);
+   const doc=await getDocument({data:new Uint8Array(bytes)}).promise;
+   assert.equal(doc.numPages,pages);
+   const extracted=(await (await doc.getPage(pages)).getTextContent()).items.map(x=>x.str).join('');
+   assert.ok(extracted.includes(greeting));
+ };
+ await check(bread,30,1);
+ await check(bread,34,2);
+ await check(sweets,38,1);
+ await check(sweets,42,2);
+});
