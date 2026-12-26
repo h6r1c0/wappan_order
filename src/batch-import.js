@@ -1,3 +1,4 @@
+import {procurementMembers,roundProductChoices} from './procurement-groups.js';
 import {productCandidates,looksLikePersonalName,samePack,exactProductCandidates,aliasKey} from './line-import.js';
 import {salesOrderQuantities,setSalesOrderQuantities,snackOrderQuantities,setSnackOrderQuantities} from './commerce.js';
 import {uid,snapshot} from './domain.js';
@@ -7,9 +8,10 @@ const clean=x=>String(x||'').normalize('NFKC').trim();
 export const batchRowSignature=x=>JSON.stringify([x.raw,x.kind,x.buyerId||'',x.productId,x.qty]);
 export function existingBatchOrder(state,round,row){
   if(!row.productId)return false;
-  if(row.kind==='personal')return !!(row.buyerId&&round.orders[row.buyerId]?.quantities?.[row.productId]>0);
-  if(row.kind==='sales')return !!(salesOrderQuantities(state,round.id)[row.productId]>0);
-  if(row.kind==='snack')return !!(snackOrderQuantities(state,round.id)[row.productId]>0);
+  const members=procurementMembers(round,row.productId);
+  if(row.kind==='personal')return !!(row.buyerId&&members.some(id=>round.orders[row.buyerId]?.quantities?.[id]>0));
+  if(row.kind==='sales')return members.some(id=>salesOrderQuantities(state,round.id)[id]>0);
+  if(row.kind==='snack')return members.some(id=>snackOrderQuantities(state,round.id)[id]>0);
   return false;
 }
 // A reported sale from the 2026-10-16 round, offered only as an editable
@@ -32,11 +34,12 @@ export function batchProductQuery(raw){
  const productName=match?.[1]?.replace(/[×x✕*]\s*$/,'').trim()||line;
  return /\d+\s*個\s*$/.test(line)&&!/\d+\s*個/.test(productName)?line:productName;
 }
-export function batchProducts(state,round){
- return round.products.map(p=>{
+export function batchProducts(state,round,{all=false}={}){
+ const products=round.products.map(p=>{
    const master=state.products.find(x=>x.id===p.id);
    return {...p,sourceName:p.sourceName||master?.sourceName,verifiedImportNames:[...new Set([...(p.verifiedImportNames||[]),...(master?.verifiedImportNames||[])])]};
  });
+ return all?products:roundProductChoices(round,products);
 }
 export function reclassifyBuyerHeading(rows,index,buyerId,buyerName){
  const header=rows[index],oldGroup=header?.groupId;
@@ -93,14 +96,18 @@ export function applyBatchOrder(state,roundId,rows){
   if(!included.length&&!held.length&&!pendingToRemove.length)throw Error(excluded.length?'除外済みです。保存する保留行はありません':'同じ注文内容は取込済みです');
   for(const row of held)if(!String(row.raw||'').trim()||!Number.isSafeInteger(row.qty)||row.qty<0||row.qty>100000000)
     throw Error(`「${row.raw}」の保留内容を確認してください`);
-  const totals=new Map();
+  const totals=new Map(),groupChoices=new Map();
   for(const row of included){
     if(!['personal','sales','snack'].includes(row.kind)||
       row.kind==='personal'&&!state.buyers.some(b=>b.id===row.buyerId)||
-      !batchProducts(state,round).some(p=>p.id===row.productId&&samePack(row.productName||row.raw,p)&&samePack(batchProductQuery(row.raw),p))||
+      !batchProducts(state,round,{all:true}).some(p=>p.id===row.productId&&samePack(row.productName||row.raw,p)&&samePack(batchProductQuery(row.raw),p))||
       !Number.isSafeInteger(row.qty)||row.qty<=0||row.qty>100000000)
       throw Error(`「${row.raw}」の区分・購入者・商品・数量を確認してください`);
     const key=`${row.kind}:${row.buyerId||''}:${row.productId}`;
+    const members=procurementMembers(round,row.productId),groupKey=`${row.kind}:${row.buyerId||''}:${members.slice().sort().join(',')}`;
+    if(groupChoices.has(groupKey)&&groupChoices.get(groupKey)!==row.productId)throw Error('同一商品が複数の旧・新商品として選択されています。注文を確認してください');
+    groupChoices.set(groupKey,row.productId);
+    if(members.length>1&&existingBatchOrder(state,round,row))throw Error('同一商品の注文は登録済みです。注文画面で確認してください');
     totals.set(key,(totals.get(key)||0)+row.qty);
   }
   const resolved=[...totals].sort((a,b)=>a[0].localeCompare(b[0]));

@@ -16,6 +16,11 @@ begin
        select 1 from jsonb_array_elements(g->'memberIds') m where jsonb_typeof(m) is distinct from 'string' or
        not exists(select 1 from jsonb_array_elements(r->'products') p where to_jsonb(p->>'id')=m))
      then raise exception 'Invalid procurement group reference'; end if;
+     if exists(select 1 from jsonb_array_elements(r->'products') p
+          where g->'memberIds' ? (p->>'id') and p->>'name' like 'ソーセージパン%')
+        and exists(select 1 from jsonb_array_elements(r->'products') p
+          where g->'memberIds' ? (p->>'id') and p->>'name' like 'ソーセージロール%')
+     then raise exception 'Confirmed distinct procurement products'; end if;
    end loop;
    if exists(select 1 from jsonb_array_elements(r->'procurementGroups') x,
        jsonb_array_elements_text(x->'memberIds') m group by m having count(*)>1)

@@ -1,7 +1,7 @@
 import React, { useEffect, useLayoutEffect, useState, useRef, createContext, useContext } from "react";
 import { normalize, yen } from "./domain";
 import {kana,buyerReading,buyerCompare} from './buyer-order.js';
-import {productDisplayName,productSearchText} from './product-names.js';
+import {productDisplayName,productSearchText,productChoiceName} from './product-names.js';
 export {buyerReading,buyerCompare} from './buyer-order.js';
 
 const breadCategoryIcon = new URL(
@@ -211,7 +211,7 @@ export function ProductQuantityEditor({
   const row = (product) => (
     <div className="product-entry" key={product.id}><div className="product-row">
       <span className="grow">
-        {productDisplayName(product.name)}
+        {productChoiceName(product)}
         {priceLabel(product) && <small>{priceLabel(product)}</small>}
         {secondaryLabel?.(product) && <small className="quantity-reference">{secondaryLabel(product)}</small>}
       </span>

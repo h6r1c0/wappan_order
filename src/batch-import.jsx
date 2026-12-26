@@ -2,7 +2,7 @@ import React,{useEffect,useState} from 'react';
 import {Modal,Field,Button,useApp,BuyerPicker} from './ui.jsx';
 import {parseBatchOrder,applyBatchOrder,dismissPendingImport,addSpecialProduct,specialSaleReference,batchRowSignature,existingBatchOrder,batchProductQuery,batchProducts,reclassifyBuyerHeading} from './batch-import.js';
 import {exactProductCandidates,productCandidates,relatedProducts,samePack,buyerCandidates,aliasKey} from './line-import.js';
-import {productDisplayName} from './product-names.js';
+import {productChoiceName} from './product-names.js';
 
 const labels={personal:'個人注文',sales:'販売用',snack:'おやつ用'};
 const complete=x=>x.kind&&x.productId&&x.qty>0&&(x.kind!=='personal'||x.buyerId);
@@ -15,16 +15,16 @@ export function BatchImport({round,onClose}){
   const [editing,setEditing]=useState({}),[buyerEntry,setBuyerEntry]=useState(null),[savedCount,setSavedCount]=useState(0);
   const [special,setSpecial]=useState({});
   const [allProducts,setAllProducts]=useState({}),[search,setSearch]=useState({}),[listPage,setListPage]=useState({}),[choice,setChoice]=useState({}),[lowMatch,setLowMatch]=useState({}),[headingChoice,setHeadingChoice]=useState({});
-  const products=batchProducts(state,round);
+  const products=batchProducts(state,round),allRoundProducts=batchProducts(state,round,{all:true});
   const pending=(round.pendingImports||[]).map(x=>{
     const options=productCandidates(batchProductQuery(x.raw),products,state.aliases?.products);
     const exact=exactProductCandidates(batchProductQuery(x.raw),products,state.aliases?.products);
-    const productId=x.productId&&products.some(p=>p.id===x.productId&&samePack(batchProductQuery(x.raw),p))?x.productId:exact.length===1?exact[0].id:'';
+    const productId=x.productId&&allRoundProducts.some(p=>p.id===x.productId&&samePack(batchProductQuery(x.raw),p))?x.productId:exact.length===1?exact[0].id:'';
     return {...x,pendingId:x.id,productId,options,held:!!x.manualHold||!productId||x.kind==='personal'&&!x.buyerId||!x.kind||!x.qty,ignored:false};
   });
   useEffect(()=>{if(rows?.length||text)sessionStorage.setItem(draftKey,JSON.stringify({text,rows}));else sessionStorage.removeItem(draftKey);},[text,rows,draftKey]);
   const sourcePackOK=(x,p)=>samePack(batchProductQuery(x.raw),p)&&samePack(x.productName||x.raw,p);
-  const resolved=x=>({...x,held:!!x.manualHold||!complete(x)||!products.some(p=>p.id===x.productId&&sourcePackOK(x,p))});
+  const resolved=x=>({...x,held:!!x.manualHold||!complete(x)||!allRoundProducts.some(p=>p.id===x.productId&&sourcePackOK(x,p))});
   function edit(i,patch){
     setRows(current=>current.map((x,j)=>j===i?resolved({...x,...patch}):x));
   }
@@ -38,17 +38,17 @@ export function BatchImport({round,onClose}){
     }));
   }
   function selectProduct(i,id,confirmed=false){
-    const row=rows[i],p=products.find(x=>x.id===id);
+    const row=rows[i],p=allRoundProducts.find(x=>x.id===id);
     if(!id){edit(i,{productId:'',confirmedProductAlias:false});return;}
     if(!p||!sourcePackOK(row,p))return;
     const related=productCandidates(batchProductQuery(row.raw),products,state.aliases?.products).some(x=>x.id===id);
     if(!related&&!confirmed){setLowMatch({...lowMatch,[i]:id});return;}
-    edit(i,{productId:id,ignored:false,confirmedProductAlias:true});
+    edit(i,{productId:id,ignored:false,confirmedProductAlias:false});
     setLowMatch({...lowMatch,[i]:''});setChoice({...choice,[i]:''});
   }
   const showPending=()=>{if(rows?.length||text){alert('編集中の内容を守るため、現在の確認を保存するか、未保存の作業をクリアしてから保留行を開いてください。');return;}setText('');setRows(pending);setEditing({});};
-  const savable=rows?.filter(x=>!x.ignored&&!x.held&&complete(x)&&products.some(p=>p.id===x.productId&&sourcePackOK(x,p))&&!existingBatchOrder(state,round,x)&&!(round.pasteRows||[]).includes(batchRowSignature(x)))||[];
-  const unresolved=rows?.filter(x=>!x.ignored&&(!complete(x)||x.held||!products.some(p=>p.id===x.productId&&sourcePackOK(x,p))||existingBatchOrder(state,round,x))&&!(round.pasteRows||[]).includes(batchRowSignature(x)))||[];
+  const savable=rows?.filter(x=>!x.ignored&&!x.held&&complete(x)&&allRoundProducts.some(p=>p.id===x.productId&&sourcePackOK(x,p))&&!existingBatchOrder(state,round,x)&&!(round.pasteRows||[]).includes(batchRowSignature(x)))||[];
+  const unresolved=rows?.filter(x=>!x.ignored&&(!complete(x)||x.held||!allRoundProducts.some(p=>p.id===x.productId&&sourcePackOK(x,p))||existingBatchOrder(state,round,x))&&!(round.pasteRows||[]).includes(batchRowSignature(x)))||[];
   const ready=rows?.some(x=>!x.ignored||x.pendingId);
   const group=x=>`${x.kind||'?'}:${x.groupId??''}:${x.buyerId||x.buyerName||''}`;
   const clear=()=>{if((text||rows?.length)&&!confirm('この貼り付け作業の未保存内容を消して、最初からやり直しますか？保存済みの注文と保留記録は残ります。'))return;sessionStorage.removeItem(draftKey);setText('');setRows(null);setEditing({});setSpecial({});setAllProducts({});setSearch({});setListPage({});setChoice({});setLowMatch({});setHeadingChoice({});setBuyerEntry(null);setSavedCount(0);};
@@ -79,7 +79,7 @@ export function BatchImport({round,onClose}){
         const searchKey=aliasKey(search[i]||'');
         const filtered=searchKey?products.filter(p=>[p.name,p.sourceName,...(p.verifiedImportNames||[])].some(n=>n&&aliasKey(n).includes(searchKey))).sort((a,b)=>Number(sourcePackOK(row,b))-Number(sourcePackOK(row,a))):listPage[i]!=null?products:[];
         const pageIndex=listPage[i]||0,results=filtered.slice(pageIndex*20,(pageIndex+1)*20);
-        const selectedProduct=products.find(p=>p.id===row.productId);
+        const selectedProduct=allRoundProducts.find(p=>p.id===row.productId);
         const options=selectedProduct&&!initialOptions.some(p=>p.id===selectedProduct.id)?[selectedProduct,...initialOptions]:initialOptions;
         return <React.Fragment key={row.pendingId||i}>
           {heading&&<h4 className="batch-import-group">{labels[row.kind]||'区分を確認'}{row.kind==='personal'&&`・${buyer?.name||row.buyerName||'購入者を確認'}`}</h4>}
@@ -87,7 +87,7 @@ export function BatchImport({round,onClose}){
             {buyerEntry===i&&<>{buyerCandidates(row.buyerName,state.buyers.filter(b=>!b.testOnly||round.test),state.aliases?.buyers).map(b=><Button key={b.id} secondary onClick={()=>{assignGroup(i,b.id);setBuyerEntry(null);}}>{b.name}さん</Button>)}<BuyerPicker key={row.buyerName} value={row.buyerId||''} allowAdd={!row.buyerId} initialAddOpen={!buyerCandidates(row.buyerName,state.buyers.filter(b=>!b.testOnly||round.test),state.aliases?.buyers).length} includeTest={round.test} suggestedName={row.buyerId?'':row.buyerName} onChange={id=>{assignGroup(i,id);setBuyerEntry(null);}}/></>}</div>}
           <div className="batch-import-row">
             <div className="batch-import-line">
-              <span className="batch-import-name">{matched?productDisplayName(matched.name):row.productName||row.raw}</span>
+              <span className="batch-import-name">{matched?productChoiceName(matched):row.productName||row.raw}</span>
               <span className="batch-import-qty">{row.qty||'—'}個</span>
               <span className={`batch-import-state ${row.held&&!row.ignored?'held':''}`}>{row.ignored?'除外':(round.pasteRows||[]).includes(batchRowSignature(row))?'保存済み':existingBatchOrder(state,round,row)?'保留（登録済みを確認）':row.held?'保留':complete(row)&&selectedProduct&&sourcePackOK(row,selectedProduct)?'保存対象':'要確認'}</span>
               <button type="button" className="text-action" aria-label={`${row.raw}を編集`} onClick={()=>setEditing({...editing,[i]:!editing[i]})}>{editing[i]?'閉じる':'編集'}</button>
@@ -100,14 +100,16 @@ export function BatchImport({round,onClose}){
                 <Button secondary disabled={!headingChoice[i]} onClick={()=>setRows(current=>reclassifyBuyerHeading(current,i,headingChoice[i],row.raw))}>次の見出しまでまとめて修正</Button></>}
               </div>}
               <div className="batch-product-search">
-                <Field label="商品"><select value={row.productId} onChange={e=>selectProduct(i,e.target.value)}><option value="">未登録・未確認</option>{options.map(p=><option key={p.id} value={p.id} disabled={!sourcePackOK(row,p)}>{productDisplayName(p.name)}{!sourcePackOK(row,p)?'（販売単位が異なります）':''}</option>)}</select></Field>
+                <Field label="商品"><select value={row.productId} onChange={e=>selectProduct(i,e.target.value)}><option value="">未登録・未確認</option>{options.map(p=><option key={p.id} value={p.id} disabled={!sourcePackOK(row,p)}>{productChoiceName(p)}{!sourcePackOK(row,p)?'（販売単位が異なります）':''}</option>)}</select></Field>
                 <button type="button" className="text-action batch-all-products" onClick={()=>{setAllProducts({...allProducts,[i]:!allProducts[i]});setSearch({...search,[i]:search[i]??''});}}>すべての商品から探す</button>
                 {allProducts[i]&&<><Field label="既存商品を検索"><input placeholder="商品名の一部" value={search[i]||''} onChange={e=>{setSearch({...search,[i]:e.target.value});setListPage({...listPage,[i]:undefined});setChoice({...choice,[i]:''});}}/></Field>
-                  {(searchKey||listPage[i]!=null)?results.length?<div className="batch-search-results" role="group" aria-label="既存商品の検索結果">{results.map(p=><button type="button" key={p.id} disabled={!sourcePackOK(row,p)} aria-pressed={choice[i]===p.id} className={choice[i]===p.id?'chosen':''} onClick={()=>setChoice({...choice,[i]:p.id})}>{productDisplayName(p.name)}{!sourcePackOK(row,p)?'（販売単位が異なります）':''}</button>)}</div>:<small>一致する商品がありません。短い商品名でも検索できます。</small>:<button type="button" className="text-action" onClick={()=>setListPage({...listPage,[i]:0})}>商品一覧を表示</button>}
+                  {(searchKey||listPage[i]!=null)?results.length?<div className="batch-search-results" role="group" aria-label="既存商品の検索結果">{results.map(p=><button type="button" key={p.id} disabled={!sourcePackOK(row,p)} aria-pressed={choice[i]===p.id} className={choice[i]===p.id?'chosen':''} onClick={()=>setChoice({...choice,[i]:p.id})}>{productChoiceName(p)}{!sourcePackOK(row,p)?'（販売単位が異なります）':''}</button>)}</div>:<small>一致する商品がありません。短い商品名でも検索できます。</small>:<button type="button" className="text-action" onClick={()=>setListPage({...listPage,[i]:0})}>商品一覧を表示</button>}
                   {filtered.length>20&&<div className="inline"><button type="button" className="text-action" disabled={pageIndex===0} onClick={()=>{setListPage({...listPage,[i]:pageIndex-1});setChoice({...choice,[i]:''});}}>前へ</button><small>{pageIndex*20+1}–{Math.min(filtered.length,(pageIndex+1)*20)} / {filtered.length}件</small><button type="button" className="text-action" disabled={(pageIndex+1)*20>=filtered.length} onClick={()=>{setListPage({...listPage,[i]:pageIndex+1});setChoice({...choice,[i]:''});}}>次へ</button></div>}
                   <Button secondary disabled={!choice[i]} onClick={()=>selectProduct(i,choice[i])}>選んだ商品を使用</Button></>}
                 {lowMatch[i]&&<div role="alert" className="notice">元の文章と商品名が大きく異なります：{row.raw} → {products.find(p=>p.id===lowMatch[i])?.name}
                   <Button secondary onClick={()=>selectProduct(i,lowMatch[i],true)}>同じ商品と確認して使用</Button><button type="button" className="text-action" onClick={()=>setLowMatch({...lowMatch,[i]:''})}>取消</button></div>}
+                {selectedProduct&&!row.ignored&&aliasKey(batchProductQuery(row.raw))!==aliasKey(selectedProduct.name)&&
+                  <label className="check"><input type="checkbox" checked={!!row.confirmedProductAlias} onChange={e=>edit(i,{confirmedProductAlias:e.target.checked})}/>今後も必ずこの商品を指す別名として記憶する</label>}
                 {selectedProduct&&<small>選択：{selectedProduct.name} ／ 注文 {row.qty||'未確認'}／{labels[row.kind]||'区分未確認'}{buyer?'・'+buyer.name:''}{!sourcePackOK(row,selectedProduct)&&'（元の販売単位と不一致。保存不可）'}</small>}
                 {!row.productId&&<small>{initialOptions.length?'候補から商品を確認してください。':packConflict?'似た商品がありますが、販売単位が一致しません。':'商品候補がありません。既存商品を検索できます。'}</small>}
               </div>
@@ -131,7 +133,7 @@ export function BatchImport({round,onClose}){
       })}
       <p className="muted">保存対象 {savable.length}行／残る保留・要確認 {unresolved.length}行。保留は発注・請求に入りません。</p>
       <Button disabled={!ready||(!savable.length&&!unresolved.some(x=>!x.pendingId)&&!rows.some(x=>x.ignored&&x.pendingId))} onClick={async()=>{
-        const normalized=rows.map(x=>({...x,ignored:x.ignored||(round.pasteRows||[]).includes(batchRowSignature(x)),held:!x.ignored&&(x.held||!complete(x)||!products.some(p=>p.id===x.productId&&sourcePackOK(x,p))||existingBatchOrder(state,round,x)),holdReason:existingBatchOrder(state,round,x)?'登録済み注文と照合':x.holdReason||''}));
+        const normalized=rows.map(x=>({...x,ignored:x.ignored||(round.pasteRows||[]).includes(batchRowSignature(x)),held:!x.ignored&&(x.held||!complete(x)||!allRoundProducts.some(p=>p.id===x.productId&&sourcePackOK(x,p))||existingBatchOrder(state,round,x)),holdReason:existingBatchOrder(state,round,x)?'登録済み注文と照合':x.holdReason||''}));
         let kept=[];const count=savable.length;
         if(await save(s=>{applyBatchOrder(s,round.id,normalized);kept=structuredClone(s.rounds.find(r=>r.id===round.id).pendingImports||[]);},'貼り付け注文と保留行を保存')){
           setSavedCount(n=>n+count);

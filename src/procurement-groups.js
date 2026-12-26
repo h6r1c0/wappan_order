@@ -1,6 +1,25 @@
+import {knownDistinctProducts} from './product-names.js';
 // Confirmed supplier identity, scoped to one round. Never merge order or price IDs.
 export const procurementGroup=(round,id)=>(round.procurementGroups||[]).find(g=>g.memberIds.includes(id));
 export const procurementMembers=(round,id)=>procurementGroup(round,id)?.memberIds||[id];
+// New selection uses the confirmed primary only. An already ordered old ID
+// remains editable with its own snapshot price; it is not silently replaced.
+export function roundProductChoices(round, products=round.products, quantities={},savedQuantities={}){
+  const out=[];
+  for(const p of products){
+    const group=procurementGroup(round,p.id);
+    if(!group){out.push(p);continue;}
+    const kept=group.memberIds.filter(id=>((quantities[id]||0)>0||(savedQuantities[id]||0)>0)&&products.some(x=>x.id===id));
+    const ids=kept.length?kept:[group.primaryId];
+    if(!ids.includes(p.id))continue;
+    const labels=group.memberIds.flatMap(id=>{
+      const item=products.find(x=>x.id===id)||round.products.find(x=>x.id===id);
+      return item?[item.name,item.sourceName,...(item.verifiedImportNames||[])].filter(Boolean):[];
+    });
+    out.push({...p,verifiedImportNames:[...new Set([...(p.verifiedImportNames||[]),...labels])]});
+  }
+  return out;
+}
 export function validateProcurementGroups(round){
   const seen=new Set(),products=new Set(round.products.map(p=>p.id));
   for(const g of round.procurementGroups||[]){
@@ -10,6 +29,8 @@ export function validateProcurementGroups(round){
       if(!products.has(id)||seen.has(id))throw Error('発注商品の参照が不明または重複しています');
       seen.add(id);
     }
+    const members=round.products.filter(p=>g.memberIds.includes(p.id));
+    if(members.some(a=>members.some(b=>knownDistinctProducts(a,b))))throw Error('確認済みの別商品は統合できません');
   }
 }
 export function linkProcurementGroup(state,roundId,group){

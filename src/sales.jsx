@@ -1,3 +1,4 @@
+import {roundProductChoices} from './procurement-groups.js';
 import React, { useEffect, useRef, useState } from "react";
 import { reassignSale } from './sale-reassignment.js';
 import { SalesWorkspace } from "./sales-workspace";
@@ -94,7 +95,7 @@ export function Sales({roundId=null,marketId=null,onManageProducts=null,phase='a
         <h2>{reviewing ? '今回の販売用注文' : '販売用として注文する'}</h2>
         {!reviewing && <>
         <Check label="個人注文数を表示" checked={showPersonal} onChange={setShowPersonal}/>
-        <ProductQuantityEditor products={round.products.filter(p=>p.price!=null)} quantities={orderQuantities}
+        <ProductQuantityEditor products={roundProductChoices(round,round.products.filter(p=>p.price!=null),orderQuantities,savedOrderQuantities)} quantities={orderQuantities}
           onChange={quantities => {setOrderQuantities(quantities);setOrderCuts(Object.fromEntries(
             Object.entries(orderCuts).map(([id,qty])=>[id,Math.min(qty,quantities[id]||0)])));}}
           secondaryLabel={showPersonal ? product => {

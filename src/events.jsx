@@ -1,3 +1,4 @@
+import {roundProductChoices} from './procurement-groups.js';
 import {receivedQuantity} from './shortages';
 import {productDisplayName} from './product-names.js';
 import {SnackBilling} from './snack-billing.jsx';
@@ -67,7 +68,7 @@ export function Events({roundId=null,onManageProducts=null,phase='all'}) {
           }
         >
           <ProductQuantityEditor
-            products={round.products}
+            products={roundProductChoices(round,round.products,orderQuantities,savedOrderQuantities)}
             quantities={orderQuantities}
             onChange={setOrderQuantities}
             priceHeading="商品　仕入単価　数量"

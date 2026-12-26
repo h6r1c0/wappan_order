@@ -122,3 +122,62 @@ test('組合せ候補の送信済み発注記録がある回はグループ化�
  assert.throws(()=>changeReviewQuantity(s,r.id,{kind:'personal',productId:'m',buyerId:'a',previous:1,quantity:0}),/確定済み/);
  assert.throws(()=>linkProcurementGroup(s,r.id,{name:'りんごデニッシュ',primaryId:'a-new',memberIds:['a-old','a-new'],evidence:'架空確認'}),/発注確定/);
 });
+
+test('確認済み同一商品の通常候補は一つ、既存の旧注文だけ元ID・価格で編集、貼付の二重注文も拒否',async()=>{
+ const {roundProductChoices}=await import('../src/procurement-groups.js');
+ const {batchProducts,existingBatchOrder}=await import('../src/batch-import.js');
+ const {s,r}=fixture();r.orders.a={name:s.buyers[0].name,quantities:{'a-old':1}};
+ r.products.find(p=>p.id==='a-old').sourceName='りんごデニッシュ(涼) 1個';
+ linkProcurementGroup(s,r.id,{name:'りんごデニッシュ',primaryId:'a-new',memberIds:['a-old','a-new'],evidence:'架空確認'});
+ assert.deepEqual(roundProductChoices(r).filter(p=>p.id.startsWith('a-')).map(p=>p.id),['a-new']);
+ assert.deepEqual(roundProductChoices(r,r.products,{'a-old':0},{'a-old':1}).filter(p=>p.id.startsWith('a-')).map(p=>[p.id,p.price]),[['a-old',190]]);
+ assert.equal(batchProducts(s,r).filter(p=>p.id.startsWith('a-')).length,1);
+ const row=parseBatchOrder('架空姓悠人\nりんごデニッシュ(涼) 1',s,r)[0];
+ assert.equal(row.productId,'a-new');assert.equal(existingBatchOrder(s,r,row),true);
+ assert.throws(()=>applyBatchOrder(s,r.id,[row]),/登録済み/);
+ assert.throws(()=>changeReviewQuantity(s,r.id,{kind:'personal',productId:'a-new',buyerId:'a',previous:0,quantity:1}),/元の注文/);
+ assert.equal(r.orders.a.quantities['a-old'],1);
+});
+
+test('ソーセージパンとロールは別商品、今回限りの別表記は次回の確定別名にならない',async()=>{
+ const {retireConfirmedMasterDuplicate}=await import('../src/master-identity.js');
+ const {productChoiceName}=await import('../src/product-names.js');
+ const {s,r}=fixture();
+ for(const [id,name] of [['roll-s','ソーセージロール(涼) 1個'],['bread-s','ソーセージパン(リニューアル)1個']]){
+   s.products.push({id,name,category:'パン',active:true,mode:'manual',manual:200});
+   r.products.push({id,name,category:'パン',price:200});
+ }
+ assert.throws(()=>retireConfirmedMasterDuplicate(s,{oldId:'roll-s',primaryId:'bread-s',evidence:'誤った確認'}),/別商品/);
+ assert.throws(()=>linkProcurementGroup(s,r.id,{name:'ソーセージ',memberIds:['roll-s','bread-s'],primaryId:'bread-s',evidence:'誤った確認'}),/別商品/);
+ assert.equal(productChoiceName(r.products.find(p=>p.id==='bread-s')),'ソーセージパン 1個');
+ assert.notEqual(productChoiceName(r.products.find(p=>p.id==='roll-s')),'ソーセージパン 1個');
+ const row=parseBatchOrder('架空姓悠人\nウインナーロール 1',s,r)[0];
+ assert.equal(row.productId,'');
+ applyBatchOrder(s,r.id,[{...row,productId:'bread-s',confirmedProductAlias:false}]);
+ assert.equal(r.orders.a.quantities['bread-s'],1);
+ assert.equal(parseBatchOrder('別の人\nウインナーロール 1',s,r)[0].productId,'');
+});
+
+test('過去の確認済み旧IDも保持し、旧価格は現在の未確定回でだけ明示訂正する',async()=>{
+ const {retireConfirmedMasterDuplicate,applyCurrentSheetGroupPrice}=await import('../src/master-identity.js');
+ const {matchedProduct}=await import('../src/product-match.js');
+ const {s,r}=fixture();const old=s.products.find(p=>p.id==='a-old'),next=s.products.find(p=>p.id==='a-new');
+ old.mode='auto';old.gross=195;old.sourceName='りんごデニッシュ(涼) 1個';next.mode='auto';next.gross=249;
+ for(const p of r.products.filter(p=>p.id.startsWith('a-')))p.priceSource='sheet';
+ const seed=s.products.find(p=>p.id==='apple');if(seed){seed.active=false;seed.retiredDuplicate='a-old';}
+ s.products.push({id:'oldest',name:'りんごデニッシュ',category:'パン',active:false,retiredDuplicate:'a-old'});
+ const hist=structuredClone(r);hist.id='past';hist.date='2026-10-30';hist.status='注文確定';s.rounds.push(hist);
+ r.orders.a={name:s.buyers[0].name,quantities:{'a-old':1}};r.orders.b={name:s.buyers[1].name,quantities:{'a-new':2}};
+ s.productImportHistory=[{month:'2026-11',products:[{name:next.name,gross:249,price:240}]}];
+ linkProcurementGroup(s,r.id,{name:'りんごデニッシュ',primaryId:'a-new',memberIds:['a-old','a-new'],evidence:'架空確認'});
+ const past=structuredClone(hist),orders=structuredClone(r.orders);
+ retireConfirmedMasterDuplicate(s,{oldId:'a-old',primaryId:'a-new',evidence:'架空確認'});
+ assert.equal(matchedProduct(s.products,'りんごデニッシュ').id,'a-new');
+ assert.equal(s.products.find(p=>p.id==='oldest').retiredDuplicate,'a-new');
+ const plan={oldId:'a-old',primaryId:'a-new',expectedOldPrice:190,expectedPrice:240,expectedQuantity:1};
+ assert.equal(applyCurrentSheetGroupPrice(s,r.id,plan).delta,50);
+ assert.deepEqual(hist,past);assert.deepEqual(r.orders,orders);
+ assert.equal(r.products.find(p=>p.id==='a-old').price,240);
+ assert.equal(r.products.find(p=>p.id==='a-old').cost,150);
+ assert.throws(()=>applyCurrentSheetGroupPrice(s,r.id,plan),/価格/);
+});

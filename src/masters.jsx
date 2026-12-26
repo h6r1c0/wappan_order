@@ -15,7 +15,7 @@ import {
   Empty,
 } from "./ui";
 import { readExcel, detectColumns, extractRows, analyzeSheet, permanentProduct } from "./excel";
-import {productDisplayName,productSearchText,productImportIdentity} from './product-names.js';
+import {productChoiceName,productDisplayName,productSearchText,productImportIdentity} from './product-names.js';
 import {matchedProduct} from './product-match.js';
 import {importDifference} from './product-import-diff.js';
 import {priceReconciliation,applyPriceReconciliation} from './product-reconcile.js';
@@ -571,7 +571,7 @@ export function Masters() {
                 onClick={() => setEditor({ type: "product", value: p })}
               >
                 <span className="grow">
-                  {productDisplayName(p.name)}
+                  {productChoiceName(p)}
                   <small>
                     {p.active ? p.category : "非表示"}
                     {p.cost == null ? "" : ` ／ 仕入 ${yen(p.cost)}`}
@@ -618,7 +618,7 @@ export function Masters() {
 function FixedProductPicker({products,onPick}) {
   const [query,setQuery]=useState('');
   return <div className="fixed-picker"><Field label="商品名を検索" type="search" placeholder="商品名を検索" value={query} onChange={e=>setQuery(e.target.value)}/>
-    {query.trim() && products.filter(p=>normalize(productSearchText(p)).includes(normalize(query))).map(p=><button type="button" className="master-row" key={p.id} onClick={()=>{onPick(p);setQuery('');}}>{productDisplayName(p.name)} ＋</button>)}
+    {query.trim() && products.filter(p=>normalize(productSearchText(p)).includes(normalize(query))).map(p=><button type="button" className="master-row" key={p.id} onClick={()=>{onPick(p);setQuery('');}}>{productChoiceName(p)} ＋</button>)}
   </div>;
 }
 function BuyerEditor({ buyer, onClose }) {

@@ -1,3 +1,4 @@
+import {procurementMembers} from './procurement-groups.js';
 import {salesOrderQuantities,salesCutQuantities,setSalesOrderQuantities,snackOrderQuantities,setSnackOrderQuantities} from './commerce.js';
 export const orderReviewAllowed=(s,r)=>r.status==='入力中'&&r.planned==null&&r.invoice==null&&!r.shortageConfirmation&&!r.shortages?.length&&
   !(s.billingReviews||[]).some(x=>x.roundId===r.id)&&!(s.collectionEntries||[]).some(x=>x.roundId===r.id)&&
@@ -18,6 +19,7 @@ export function changeReviewQuantity(s,roundId,{kind,productId,buyerId,previous,
   if(!Number.isSafeInteger(quantity)||quantity<0||quantity>100000000)throw Error('変更後の数量を確認してください');
   if(reviewQuantity(s,r,kind,productId,buyerId)!==previous)throw Error('注文数量が変わりました。再度確認してください');
   if(quantity===previous)return;
+  if(previous===0&&quantity>0&&procurementMembers(r,productId).some(id=>id!==productId&&reviewQuantity(s,r,kind,id,buyerId)>0))throw Error('同一商品として保存された元の注文数量を変更してください');
   if(kind==='personal'){
     const buyer=s.buyers.find(b=>b.id===buyerId&&(!b.testOnly||r.test));
     if(!buyer)throw Error('購入者を選んでください');
