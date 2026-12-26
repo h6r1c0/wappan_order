@@ -41,3 +41,16 @@ test('実績切替と購入者の確認を区別し、年度集計に一度だ�
  assert.equal(collections(s,'','',r.id).find(x=>x.id==='case-buyer').total,amount);
  assert.equal(rows[0].provisional,true);
 });
+
+test('注文確定・欠品なし・納品確認の区分は実績と練習で独立する',async()=>{
+ const {updateDeliveryStatus}=await import('../src/shortages.js');
+ const {report}=await import('../src/domain.js');
+ for(const testOnly of [true,false]){
+   const s=initialState(),r=newRound(s,'2026-12-18',testOnly);s.rounds.push(r);
+   r.status='注文確定';r.planned=structuredClone(r.orders);r.shortageConfirmation='none';r.shortageReviewComplete=true;
+   updateDeliveryStatus(r);assert.equal(r.status,'注文確定');
+   r.invoice=100;updateDeliveryStatus(r);assert.equal(r.status,'納品済み');assert.equal(r.test,testOnly);
+   const reloaded=JSON.parse(JSON.stringify(s));assert.equal(reloaded.rounds[0].test,testOnly);
+   assert.equal(report(reloaded,'2026-04-01','2027-03-31',2026).rows.some(x=>x.id===r.id),!testOnly);
+ }
+});
