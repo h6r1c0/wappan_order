@@ -10,6 +10,7 @@ export function Shortage({round:r}) {
   const [choice,setChoice]=useState(r.shortageConfirmation || '');
   const [method,setMethod]=useState('manual'), [allocations,setAllocations]=useState({}), [review,setReview]=useState(false);
   const rows=productId ? shortageRecipients(state,r,productId) : [];
+  const repeatedBuyer=new Set(rows.filter(p=>p.kind==='buyer').map(p=>p.buyerId)).size!==rows.filter(p=>p.kind==='buyer').length;
   const ordered=rows.reduce((n,p)=>n+p.qty,0), allocated=rows.reduce((n,p)=>n+(allocations[p.key]||0),0);
   const reset=id=>{setProductId(id);setReceived(null);setAllocations({});setReview(false);setMethod('manual');};
   const valid=received!=null && received<ordered && allocated===received;
@@ -38,10 +39,11 @@ export function Shortage({round:r}) {
         {received!=null && <>
           {!review && <div className="segmented" role="group" aria-label="配分方法">
             <button type="button" className={method==='manual'?'selected':''} onClick={()=>setMethod('manual')}>手動で配分</button>
-            <button type="button" className={method==='lottery'?'selected':''} onClick={()=>{setMethod('lottery');setAllocations({});}}>公平抽選</button>
+            <button type="button" disabled={repeatedBuyer} className={method==='lottery'?'selected':''} onClick={()=>{setMethod('lottery');setAllocations({});}}>公平抽選</button>
           </div>}
+          {repeatedBuyer&&<small>同じ購入者に複数の注文記録があるため、手動配分で確認してください。</small>}
           <h4>{review?'配分結果を確認':'実渡し数'}</h4>
-          {rows.map(p=><div className="shortage-recipient" key={p.key}><span>{p.name}<small>注文 {p.qty}個</small></span>
+          {rows.map(p=><div className="shortage-recipient" key={p.key}><span>{p.name}{p.productId&&<small>{r.products.find(x=>x.id===p.productId)?.name}</small>}<small>注文 {p.qty}個</small></span>
             {review ? <strong>{allocations[p.key]||0} / {p.qty}個</strong> :
               method==='manual'||p.kind!=='buyer' ? <Qty label={`${p.name} 実渡し数`} value={allocations[p.key]||0}
                 max={Math.min(p.qty,received-allocated+(allocations[p.key]||0))}

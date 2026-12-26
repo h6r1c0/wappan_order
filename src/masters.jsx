@@ -1,3 +1,4 @@
+import {procurementGroup} from './procurement-groups.js';
 import React, { useState } from "react";
 import { uid, price, yen, normalize, snapshot, newRound, today, productAvailable, monthKey, faxProducts } from "./domain";
 import {
@@ -445,7 +446,7 @@ export function ExcelImport({ onClose, targetRoundId = "", onImported }) {
                         );
                       names.add(name);
                       const existing =
-                        s.products.find((p) => p.id === r.matchId) ||
+                        s.products.find((p) => p.id === r.matchId && p.active!==false && !p.retiredDuplicate) ||
                         matchedProduct(s.products,r.name);
                       if (!existing && importIdentity(r.name) === importIdentity('くるみパン'))
                         throw Error('くるみパンは1個・2個の商品を選んで登録先を指定してください');
@@ -483,7 +484,7 @@ export function ExcelImport({ onClose, targetRoundId = "", onImported }) {
                         const index = round.products.findIndex(x => x.id === p.id);
                         // Fixed orders are saved as soon as a round is made. Their quantity
                         // must not prevent a later monthly price from reaching that draft.
-                        if (index >= 0 && round.status === '入力中' && !round.invoice &&
+                        if (index >= 0 && round.status === '入力中' && !round.invoice && !procurementGroup(round,p.id) &&
                           !s.billingReviews?.some(review => review.roundId === targetId) &&
                           !s.collectionEntries?.some(entry => entry.roundId === targetId))
                           round.products[index] = snapshot(p,{snackOnly:true});

@@ -1,3 +1,5 @@
+import {OrderReviewEditor} from './order-review.jsx';
+import {orderReviewAllowed} from './order-review.js';
 import {billingAudit} from './collection-workflow.js';
 import {client} from './store.js';
 import {Shortage} from './shortage-ui';
@@ -152,7 +154,6 @@ function Round({ round: r, initialTab = null, snackFocus, onOpenSnack, back }) {
   const [tab, setTab] = useState(initialTab),
     [returnStage, setReturnStage] = useState(null),
     [adjustProduct, setAdjustProduct] = useState(null),
-    [adjustQty, setAdjustQty] = useState(0),
     [lastPurpose, setLastPurpose] = useState("個人注文"),
     [lastSavedBuyer, setLastSavedBuyer] = useState(null),
     [buyerId, setBuyerId] = useState(null),
@@ -438,14 +439,12 @@ function Round({ round: r, initialTab = null, snackFocus, onOpenSnack, back }) {
               <span className="delivery-name">{productDisplayName(p.name)}</span>
               <span className="delivery-parts">{[["個人",p.personal],["販売",p.sales],["おやつ",p.snack]].filter(([,n])=>n>0).map(([name,n])=>`${name}${n}`).join("｜")}</span>
               <strong className="delivery-amount">{p.qty}個</strong>
-              {r.status==='入力中' && <div className={`fax-adjust ${adjustProduct===p.id?'editing':''}`}>{adjustProduct===p.id ? <>
-                <Qty label={`${p.name} 販売用の最終調整`} value={adjustQty} min={salesCutQuantities(state,r.id)[p.id]||0} onChange={setAdjustQty}/>
-                <Button onClick={async()=>{if(await save(s=>setSalesOrderQuantities(s,r.id,{...salesOrderQuantities(s,r.id),[p.id]:adjustQty}),'発注前の販売用数量を調整'))setAdjustProduct(null);}}>保存</Button>
-                <button type="button" className="text-action" onClick={()=>setAdjustProduct(null)}>取消</button>
-              </> : <button type="button" className="text-action" aria-label={`${p.name}の販売用数量を調整`} onClick={()=>{setAdjustProduct(p.id);setAdjustQty(p.sales);}}>調整</button>}</div>}
+              {orderReviewAllowed(state,r) && <div className={`fax-adjust ${adjustProduct===p.id?'editing':''}`}>{adjustProduct===p.id ?
+                <OrderReviewEditor key={p.id} round={r} total={p} onClose={()=>setAdjustProduct(null)}/> :
+                <button type="button" className="text-action" aria-label={`${p.name}の注文数量を修正`} onClick={()=>setAdjustProduct(p.id)}>数量修正</button>}</div>}
             </div>
           ))}
-          {!productTotals(r).length && (
+          {!deliveryTotals(state,r).length && (
             <Empty>注文を入力すると商品別数量が表示されます。</Empty>
           )}
           <button type="button" className="text-action" onClick={() => moveTo("販売用")}>販売用の数量を変更 ›</button>

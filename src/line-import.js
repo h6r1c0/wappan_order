@@ -1,7 +1,37 @@
 import {matchedProduct} from './product-match.js';
 const norm=s=>String(s).normalize('NFKC').replace(/(\d+)個入り/g,'$1個').replace(/[\s　・･]/g,'').toLowerCase();
-const pack=s=>String(s).normalize('NFKC').match(/(\d+)\s*(?:個(?:入り)?|本(?:入り)?)|[（(](\d+)[）)]/)?.slice(1).find(Boolean)||'';
-export const samePack=(raw,product)=>!pack(raw)||!(pack(product.sourceName)||pack(product.name))||(pack(product.sourceName)||pack(product.name))===pack(raw);
+const pack=s=>{
+ const m=String(s).normalize('NFKC').match(/(\d+)\s*(個|本|袋)(?:入り)?|[（(](\d+)[）)]/);
+ return m?{count:m[1]||m[3],unit:m[2]||''}:null;
+};
+const labels=p=>[p.name,p.sourceName,...(p.verifiedImportNames||[])].filter(Boolean);
+const packMatches=(a,b)=>a&&b&&a.count===b.count&&(!a.unit||!b.unit||a.unit===b.unit);
+export function samePack(raw,p){
+ const wanted=pack(raw);if(!wanted)return true;
+ return labels(p||{}).some(x=>packMatches(wanted,pack(x)));
+}
+// Normalize high-confidence differences only; never erase "ちび", "リーン", weight or variants.
+const relaxedKey=s=>norm(s).replace(/[ァ-ヶ]/g,c=>String.fromCharCode(c.charCodeAt(0)-96))
+ .replace(/^天然酵母/u,'').replace(/の(?=[㐀-鿿])/gu,'')
+ .replace(/\((?:涼|冷|常温|冷凍|りにゅーある)\)/gu,'')
+ .replace(/\d+(?:個|本|袋)(?:入り)?$/u,'');
+export function exactProductCandidates(raw,items,aliases={}){
+ const direct=candidates(raw,items,aliases);
+ if(direct.length)return direct;
+ const wanted=pack(raw);if(!wanted||!wanted.unit)return [];
+ const key=relaxedKey(raw);if(key.length<4)return [];
+ return items.filter(p=>samePack(raw,p)&&labels(p).some(x=>relaxedKey(x)===key));
+}
+export const aliasKey=norm;
+export function buyerCandidates(raw,people,aliases={}){
+ const key=norm(raw),direct=people.filter(p=>norm(p.name)===key||p.id===aliases[key]);
+ if(direct.length)return direct;
+ const maybe=key.match(/^(.+)[(]([^()]+)[)]$/);
+ if(!maybe)return [];
+ const kana=s=>norm(s).replace(/[ァ-ヶ]/g,c=>String.fromCharCode(c.charCodeAt(0)-96));
+ // Surname is a suggestion only; equal-looking surnames are never auto-assigned.
+ return people.filter(p=>norm(p.name).startsWith(maybe[1])).sort((a,b)=>Number(kana(b.kana||'').endsWith(kana(maybe[2])))-Number(kana(a.kana||'').endsWith(kana(maybe[2]))));
+}
 export function relatedProducts(raw,items){
  const name=norm(raw).replace(/\d+個/g,'').replace(/[\d×x✕*]+$/g,'');
  if(name.length<3)return [];
@@ -19,24 +49,25 @@ function editDistance(a,b){
  return row[b.length];
 }
 export function productCandidates(raw,items,aliases={}){
- const exact=candidates(raw,items,aliases);
+ const exact=exactProductCandidates(raw,items,aliases);
  const key=productKey(raw);
  const ranked=items.filter(p=>samePack(raw,p)).map(p=>{
-   const candidate=productKey(p.name),distance=editDistance(key,candidate);
+   const candidate=productKey(p.name),distance=Math.min(editDistance(key,candidate),editDistance(relaxedKey(raw),relaxedKey(p.name)));
    const shared=key.length>=3&&(candidate.includes(key)||key.includes(candidate));
-   return {p,score:key===candidate?0:shared?1:distance};
+   return {p,score:key===candidate||relaxedKey(raw)===relaxedKey(p.name)?0:shared?1:distance};
  }).filter(x=>key.length>=2&&x.score<=Math.max(2,Math.floor(key.length*.45)))
    .sort((a,b)=>a.score-b.score||a.p.name.localeCompare(b.p.name,'ja'));
  return [...new Map([...exact,...ranked.map(x=>x.p)].map(p=>[p.id,p])).values()].slice(0,5);
 }
 export function candidates(raw,items,aliases={}){
  const key=norm(raw), alias=aliases[key];
- const compatible=p=>!pack(raw)||(pack(p.sourceName)||pack(p.name))===pack(raw);
- if(alias&&items.some(p=>p.id===alias&&compatible(p)))return items.filter(p=>p.id===alias);
+ const compatible=p=>samePack(raw,p);
+ const savedAlias=alias&&items.find(p=>p.id===alias&&compatible(p));
  // A confirmed alias and a different exact master name are competing candidates,
  // not a reason to silently prefer either. Preserve explicit saved aliases above.
  const direct=items.filter(p=>compatible(p)&&(norm(p.name)===key||
    p.active!==false&&!p.retiredDuplicate&&[p.sourceName,...(p.verifiedImportNames||[])].some(label=>label&&norm(label)===key)));
+ if(savedAlias)return [...new Map([savedAlias,...direct].map(p=>[p.id,p])).values()];
  if(direct.length)return direct;
  if(key.length<2)return [];
  const partial=items.filter(p=>compatible(p)&&norm(p.name).includes(key));

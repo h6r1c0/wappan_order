@@ -11,7 +11,7 @@ export function productDisplayName(name = '') {
 }
 
 export function productSearchText(product) {
-  return [productDisplayName(product.name), product.sourceName || '', product.name].join(' ');
+  return [productDisplayName(product.name), product.sourceName || '', product.name, ...(product.verifiedImportNames||[])].join(' ');
 }
 
 export function productImportIdentity(name) {
