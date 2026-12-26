@@ -2015,7 +2015,8 @@ test('注文安全：新規作成を取り消しても次回は実績が初期�
  const s=preparedState(),shared={state:s,revision:0};await backend(context,shared);await login(page);
  await page.getByRole('button',{name:'注文回を作成'}).click();
  const modal=page.getByRole('dialog'),flag=modal.getByLabel('テスト入力（年度実績へ含めない）');
- await flag.check();await modal.getByRole('button',{name:'閉じる',exact:true}).click();
+ await flag.check();page.once('dialog',d=>d.accept());await modal.getByRole('button',{name:'閉じる',exact:true}).click();
+ await expect(modal).toHaveCount(0);
  await page.getByRole('button',{name:'注文回を作成'}).click();
  await expect(flag).not.toBeChecked();await expect(modal.getByText('実際の注文回を作成します（年度集計の対象）')).toBeVisible();
  await modal.getByLabel('納品予定日').fill('2027-01-15');
