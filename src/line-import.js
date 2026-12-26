@@ -5,10 +5,12 @@ const pack=s=>{
  return m?{count:m[1]||m[3],unit:m[2]||''}:null;
 };
 const labels=p=>[p.name,p.sourceName,...(p.verifiedImportNames||[])].filter(Boolean);
+const weight=s=>String(s).normalize('NFKC').match(/(?:約)?(\d+(?:\.\d+)?)\s*(g|kg|グラム|キログラム)(?![a-z])/i);
+const weightGrams=m=>Number(m?.[1])*(["kg","キログラム"].includes(m?.[2]?.toLowerCase())?1000:1);
 const packMatches=(a,b)=>a&&b&&a.count===b.count&&(!a.unit||!b.unit||a.unit===b.unit);
 export function samePack(raw,p){
- const wanted=pack(raw);if(!wanted)return true;
- return labels(p||{}).some(x=>packMatches(wanted,pack(x)));
+ const wanted=pack(raw),wantedWeight=weight(raw);if(!wanted&&!wantedWeight)return true;
+ return labels(p||{}).some(x=>(!wanted||packMatches(wanted,pack(x)))&&(!wantedWeight||weightGrams(wantedWeight)===weightGrams(weight(x))));
 }
 // Normalize high-confidence differences only; never erase "ちび", "リーン", weight or variants.
 const relaxedKey=s=>norm(s).replace(/[ァ-ヶ]/g,c=>String.fromCharCode(c.charCodeAt(0)-96))
@@ -20,7 +22,9 @@ export function exactProductCandidates(raw,items,aliases={}){
  if(direct.length)return direct;
  const wanted=pack(raw);if(!wanted||!wanted.unit)return [];
  const key=relaxedKey(raw);if(key.length<4)return [];
- return items.filter(p=>samePack(raw,p)&&labels(p).some(x=>relaxedKey(x)===key));
+ const note=s=>norm(s).match(/\((?:涼|冷|常温|冷凍|リニューアル)\)/u)?.[0];
+ const explicitNote=note(raw);
+ return items.filter(p=>samePack(raw,p)&&labels(p).some(x=>relaxedKey(x)===key&&(!explicitNote||explicitNote===note(x))));
 }
 export const aliasKey=norm;
 export function buyerCandidates(raw,people,aliases={}){

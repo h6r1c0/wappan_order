@@ -261,6 +261,7 @@ export function BuyerPicker({
   allowAdd = true,
   includeTest = false,
   suggestedName = "",
+  initialAddOpen = true,
 }) {
   const { state, save } = useApp();
   const [query, setQuery] = useState("");
@@ -272,15 +273,15 @@ export function BuyerPicker({
   });
   const [name, setName] = useState(suggestedName);
   const [reading, setReading] = useState(() => /^[ぁ-ゖァ-ヺー\s]+$/u.test(suggestedName) ? kana(suggestedName) : '');
-  const [adding, setAdding] = useState(!!suggestedName);
+  const [adding, setAdding] = useState(!!suggestedName && initialAddOpen);
   const [separatePerson,setSeparatePerson] = useState(false);
   const imeReading=useRef({value:'',reading:'',eligible:false});
   useEffect(() => {
     if (!suggestedName) return;
     setName(suggestedName);
     if (/^[ぁ-ゖァ-ヺー\s]+$/u.test(suggestedName)) setReading(kana(suggestedName));
-    setAdding(true);
-  }, [suggestedName]);
+    if(initialAddOpen)setAdding(true);
+  }, [suggestedName,initialAddOpen]);
   const suggestedKey = normalize(name);
   const exact = suggestedKey ? state.buyers.filter(b=>normalize(b.name)===suggestedKey) : [];
   const similar = suggestedKey

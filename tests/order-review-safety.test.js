@@ -110,3 +110,9 @@ test('確認した重複だけ将来のマスター候補から除き、旧ID・
  assert.equal(parseBatchOrder('園内販売\nりんごデニッシュ(涼) 1個 2',s,next)[0].productId,'a-new');
  validate(s);
 });
+test('保存方法の明示的な相違・重量違いは自動確定せず、別名候補の存在も新規登録を否定しない',()=>{
+ const {s,r}=fixture();
+ r.products.push({id:'chilled',name:'架空の試験パン(涼) 3個',price:200},{id:'weight',name:'架空の重量パン 約120g 1個',price:200});
+ assert.equal(parseBatchOrder('園内販売\n架空の試験パン(冷) 3個入り 1',s,r)[0].productId,'');
+ assert.equal(parseBatchOrder('園内販売\n架空の重量パン 約180g 1個入り 1',s,r)[0].productId,'');
+});
