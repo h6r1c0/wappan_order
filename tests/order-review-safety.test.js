@@ -116,3 +116,9 @@ test('保存方法の明示的な相違・重量違いは自動確定せず、�
  assert.equal(parseBatchOrder('園内販売\n架空の試験パン(冷) 3個入り 1',s,r)[0].productId,'');
  assert.equal(parseBatchOrder('園内販売\n架空の重量パン 約180g 1個入り 1',s,r)[0].productId,'');
 });
+test('組合せ候補の送信済み発注記録がある回はグループ化と通常数量訂正を止める',()=>{
+ const {s,r}=fixture();r.orders.a={name:s.buyers[0].name,quantities:{m:1}};
+ s.supplierDispatches=[{id:'fake-dispatch',roundId:r.id,status:'sent',lines:[{productId:'m',qty:1}]}];
+ assert.throws(()=>changeReviewQuantity(s,r.id,{kind:'personal',productId:'m',buyerId:'a',previous:1,quantity:0}),/確定済み/);
+ assert.throws(()=>linkProcurementGroup(s,r.id,{name:'りんごデニッシュ',primaryId:'a-new',memberIds:['a-old','a-new'],evidence:'架空確認'}),/発注確定/);
+});

@@ -18,6 +18,7 @@ export function linkProcurementGroup(state,roundId,group){
     (state.billingReviews||[]).some(x=>x.roundId===roundId)||(state.collectionEntries||[]).some(x=>x.roundId===roundId)||
     (state.sales||[]).some(x=>!x.void&&state.stocks.some(st=>st.id===x.stockId&&st.roundId===roundId))||
     (state.collectionAllocations||[]).some(x=>x.parts?.some(p=>String(p.itemId||'').startsWith('round:'+roundId+':')))||
+    (state.supplierDispatches||[]).some(x=>x.roundId===roundId)||
     (state.orderTransfers||[]).some(x=>x.sourceRoundId===roundId||x.destinationRoundId===roundId))
     throw Error('発注確定・精算前の注文回だけ同一商品を確認できます');
   const candidate={...r,procurementGroups:[...(r.procurementGroups||[]),structuredClone(group)]};

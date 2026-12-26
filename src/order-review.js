@@ -4,6 +4,7 @@ export const orderReviewAllowed=(s,r)=>r.status==='入力中'&&r.planned==null&&
   !(s.collectionAllocations||[]).some(x=>x.parts?.some(p=>String(p.itemId||'').startsWith('round:'+r.id+':')))&&
   !(s.collectionCredits||[]).some(x=>String(x.appliedTo||'').startsWith('round:'+r.id+':'))&&
   !(s.sales||[]).some(x=>!x.void&&s.stocks.some(st=>st.roundId===r.id&&st.id===x.stockId))&&
+  !(s.supplierDispatches||[]).some(x=>x.roundId===r.id&&['sent','accepted'].includes(x.status))&&
   !(s.orderTransfers||[]).some(x=>x.sourceRoundId===r.id||x.destinationRoundId===r.id);
 export function reviewQuantity(s,r,kind,id,buyerId){
   if(kind==='personal')return r.orders[buyerId]?.quantities[id]||0;
