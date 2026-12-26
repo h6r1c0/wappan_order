@@ -763,9 +763,11 @@ test('精算は納品と利益から判定し、操作履歴は控えめに展�
  await row.click();
  await expect(page.getByText('集金中',{exact:true})).toBeVisible();
  await expect(page.getByRole('button',{name:'精算完了を確認'})).toHaveCount(0);
- await page.locator('.round-activity summary').click();
  await expect(page.getByText('納品・仕入額を保存')).toBeVisible();
  await expect(page.getByText(/ログイン：staff@example.test/)).toBeVisible();
+ await expect(page.locator('.round-activity')).toHaveAttribute('open','');
+ await page.locator('.round-activity summary').click();
+ await expect(page.getByText('納品・仕入額を保存')).toBeHidden();
  for(const width of [320,375,430,1024]){
    await page.setViewportSize({width,height:812});
    expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
@@ -2007,4 +2009,21 @@ test('注文安全：実績化はテスト専用の既存購入者を明示確�
  expect(shared.state.collectionEntries).toHaveLength(0);
  await page.reload();await page.locator('.round-list-item').click();await page.getByRole('button',{name:'詳細',exact:true}).click();
  await expect(page.getByRole('dialog').getByLabel('テスト入力・年度集計から除外')).not.toBeChecked();
+});
+
+test('注文安全：新規作成を取り消しても次回は実績が初期値で、保存後も区分を維持',async({page,context})=>{
+ const s=preparedState(),shared={state:s,revision:0};await backend(context,shared);await login(page);
+ await page.getByRole('button',{name:'注文回を作成'}).click();
+ const modal=page.getByRole('dialog'),flag=modal.getByLabel('テスト入力（年度実績へ含めない）');
+ await flag.check();page.once('dialog',d=>d.accept());await modal.getByRole('button',{name:'閉じる',exact:true}).click();
+ await expect(modal).toHaveCount(0);
+ await page.getByRole('button',{name:'注文回を作成'}).click();
+ await expect(flag).not.toBeChecked();await expect(modal.getByText('実際の注文回を作成します（年度集計の対象）')).toBeVisible();
+ await modal.getByLabel('納品予定日').fill('2027-01-15');
+ await modal.getByRole('button',{name:'この納品日で注文を始める'}).click();
+ await expect(modal).toHaveCount(0);
+ expect(shared.state.rounds.find(x=>x.date==='2027-01-15').test).toBe(false);
+ await expect(page.getByText('実績・年度集計対象',{exact:true})).toBeVisible();
+ await page.reload();await page.locator('.round-list-item').filter({hasText:'2027/01/15'}).click();
+ await expect(page.getByText('実績・年度集計対象',{exact:true})).toBeVisible();
 });

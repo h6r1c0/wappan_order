@@ -19,6 +19,7 @@ import {productChoiceName,productDisplayName,productSearchText,productImportIden
 import {matchedProduct} from './product-match.js';
 import {importDifference} from './product-import-diff.js';
 import {priceReconciliation,applyPriceReconciliation} from './product-reconcile.js';
+import {rememberProductSourceTemplate} from './supplier-order.js';
 const lifecycleLabels = { staple: "定番", once: "今回限り／月内", seasonal: "期間商品", permanent: "常設定番" };
 const importIdentity = name => normalize(productImportIdentity(name));
 function Lifecycle({ value, onChange }) {
@@ -146,6 +147,7 @@ export function ExcelImport({ onClose, targetRoundId = "", onImported }) {
   const { state, save, notify } = useApp();
   const fixedRound = state.rounds.find((round) => round.id === targetRoundId);
   const [analysis, setAnalysis] = useState(null), [target, setTarget] = useState(targetRoundId);
+  const [sourceTemplate,setSourceTemplate]=useState(null),[templateWarning,setTemplateWarning]=useState('');
   const [allProducts,setAllProducts]=useState(false);
   const [delivery, setDelivery] = useState(fixedRound?.date || today()), [testRound, setTestRound] = useState(fixedRound?.test || false);
   const [sheets, setSheets] = useState([]),
@@ -219,11 +221,17 @@ export function ExcelImport({ onClose, targetRoundId = "", onImported }) {
           disabled={busy}
           onChange={async (e) => {
             if (!e.target.files[0]) return;
+            const file=e.target.files[0];
+            setSourceTemplate(null);setTemplateWarning('');setRows(null);setAnalysis(null);
             setBusy(true);
             try {
-              const ss = await readExcel(e.target.files[0]);
+              const ss = await readExcel(file);
               setSheets(ss);
               selectSheet(0, ss);
+              if(ss[0]?.sourceFormat==='pdf'){
+                try{const {extractTemplate}=await import('./supplier-pdf.js');setSourceTemplate(await extractTemplate(file));}
+                catch(error){setTemplateWarning(`発注書用の記入欄は保存できません：${error.message}。商品情報は確認・登録できます。`);}
+              }
             } catch (e) {
               notify(e.message);
             } finally {
@@ -234,6 +242,8 @@ export function ExcelImport({ onClose, targetRoundId = "", onImported }) {
         <small>iPhoneの「ファイル」に保存した、わっぱんの商品表（ExcelまたはPDF）を選びます。ファイル名が.xlsxでも中身がPDFの場合はPDFとして読み取ります。</small>
       </Field>
       {analysis && <p className="notice">{analysis.label}{analysis.format !== "unknown" ? "として読み取りました" : "です。詳細設定から読み取り範囲を指定してください"}。{analysis.warnings.map((w, i) => <span key={i}><br />{w}</span>)}</p>}
+      {sourceTemplate&&<small>元のPDF用紙も発注書用に一緒に保存します。発注書を作るだけでは送付済みにはなりません。</small>}
+      {templateWarning&&<small className="notice">{templateWarning}</small>}
       {sheets.length > 0 && !rows && (
         <details open={analysis?.format === "unknown"}>
           <summary>詳細設定・シートの選択</summary>
@@ -511,6 +521,7 @@ export function ExcelImport({ onClose, targetRoundId = "", onImported }) {
                       const round = s.rounds.find(x => x.id === targetId);
                       if (round) round.productImportPending = false;
                     }
+                    if(sourceTemplate)rememberProductSourceTemplate(s,sourceTemplate,importedMonth);
                   }, "Excel商品取り込み")
                 ) {
                   onImported?.();
