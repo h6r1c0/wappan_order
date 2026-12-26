@@ -1,3 +1,4 @@
+import {procurementGroup} from './procurement-groups.js';
 import {receivedQuantity} from './shortages.js';
 import {snackPurposeQuantity} from './snack-billing.js';
 import {initializeSupplierLegacyPaid} from './cash-settlement.js';
@@ -147,7 +148,7 @@ export function removeUnusedMarket(s,id){
 }
 export function deliveryTotals(s,r){
   const map=new Map();
-  const add=(id,name,kind,qty)=>{if(!map.has(id))map.set(id,{id,name,personal:0,sales:0,snack:0,onsite:0,event:0,external:0});map.get(id)[kind]+=qty;};
+  const add=(id,name,kind,qty)=>{const group=procurementGroup(r,id);if(group){id=group.primaryId;name=group.name;}if(!map.has(id))map.set(id,{id,name,personal:0,sales:0,snack:0,onsite:0,event:0,external:0});map.get(id)[kind]+=qty;};
   for(const p of r.products)for(const o of Object.values(r.orders))add(p.id,p.name,'personal',o.quantities[p.id]||0);
   for(const st of s.stocks.filter(st=>st.roundId===r.id&&!st.sourceStockId&&!st.sourceOrderTransferId&&!st.eventId)){
     add(st.productId||st.id,st.name,'sales',st.qty);

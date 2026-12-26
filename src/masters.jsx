@@ -1,3 +1,4 @@
+import {procurementGroup} from './procurement-groups.js';
 import React, { useState } from "react";
 import { uid, price, yen, normalize, snapshot, newRound, today, productAvailable, monthKey, faxProducts } from "./domain";
 import {
@@ -14,7 +15,7 @@ import {
   Empty,
 } from "./ui";
 import { readExcel, detectColumns, extractRows, analyzeSheet, permanentProduct } from "./excel";
-import {productDisplayName,productSearchText,productImportIdentity} from './product-names.js';
+import {productChoiceName,productDisplayName,productSearchText,productImportIdentity} from './product-names.js';
 import {matchedProduct} from './product-match.js';
 import {importDifference} from './product-import-diff.js';
 import {priceReconciliation,applyPriceReconciliation} from './product-reconcile.js';
@@ -445,7 +446,7 @@ export function ExcelImport({ onClose, targetRoundId = "", onImported }) {
                         );
                       names.add(name);
                       const existing =
-                        s.products.find((p) => p.id === r.matchId) ||
+                        s.products.find((p) => p.id === r.matchId && p.active!==false && !p.retiredDuplicate) ||
                         matchedProduct(s.products,r.name);
                       if (!existing && importIdentity(r.name) === importIdentity('くるみパン'))
                         throw Error('くるみパンは1個・2個の商品を選んで登録先を指定してください');
@@ -483,7 +484,7 @@ export function ExcelImport({ onClose, targetRoundId = "", onImported }) {
                         const index = round.products.findIndex(x => x.id === p.id);
                         // Fixed orders are saved as soon as a round is made. Their quantity
                         // must not prevent a later monthly price from reaching that draft.
-                        if (index >= 0 && round.status === '入力中' && !round.invoice &&
+                        if (index >= 0 && round.status === '入力中' && !round.invoice && !procurementGroup(round,p.id) &&
                           !s.billingReviews?.some(review => review.roundId === targetId) &&
                           !s.collectionEntries?.some(entry => entry.roundId === targetId))
                           round.products[index] = snapshot(p,{snackOnly:true});
@@ -570,7 +571,7 @@ export function Masters() {
                 onClick={() => setEditor({ type: "product", value: p })}
               >
                 <span className="grow">
-                  {productDisplayName(p.name)}
+                  {productChoiceName(p)}
                   <small>
                     {p.active ? p.category : "非表示"}
                     {p.cost == null ? "" : ` ／ 仕入 ${yen(p.cost)}`}
@@ -617,7 +618,7 @@ export function Masters() {
 function FixedProductPicker({products,onPick}) {
   const [query,setQuery]=useState('');
   return <div className="fixed-picker"><Field label="商品名を検索" type="search" placeholder="商品名を検索" value={query} onChange={e=>setQuery(e.target.value)}/>
-    {query.trim() && products.filter(p=>normalize(productSearchText(p)).includes(normalize(query))).map(p=><button type="button" className="master-row" key={p.id} onClick={()=>{onPick(p);setQuery('');}}>{productDisplayName(p.name)} ＋</button>)}
+    {query.trim() && products.filter(p=>normalize(productSearchText(p)).includes(normalize(query))).map(p=><button type="button" className="master-row" key={p.id} onClick={()=>{onPick(p);setQuery('');}}>{productChoiceName(p)} ＋</button>)}
   </div>;
 }
 function BuyerEditor({ buyer, onClose }) {

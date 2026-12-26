@@ -114,6 +114,7 @@ export function snapshot(p, {snackOnly=false}={}) {
   if (amount == null && !snackOnly) throw Error(`${p.name}の販売価格を設定してください`);
   return { id: p.id, name: p.name, category: p.category, section:p.section || '', price: amount, priceSource:p.priceSource || (amount == null ? 'undecided' : p.mode === 'manual' ? 'manual':'sheet'), cost: p.cost ?? null,
     ...(p.lastEstimated ? {referenceEstimate:p.lastEstimated} : {}),
+    ...(p.sourceName?{sourceName:p.sourceName}:{}),...(p.verifiedImportNames?.length?{verifiedImportNames:[...p.verifiedImportNames]}:{}),
     cutFee: p.cutFee ?? null,
     cutSupported: p.cutSupported ?? p.name.includes('食パン'),
     ...(p.faxOrder != null ? {faxOrder:p.faxOrder} : {}) };
@@ -828,6 +829,23 @@ export function report(s, from, to, year, {includeTest=false} = {}) {
       (a) => a.year === Number(year) && !a.date && !adjustments.includes(a),
     ).length,
   };
+}
+// Test-only master entries can be real participants in an actual round.
+// Promotion is a separate, explicit decision, retaining IDs and old receipts.
+export function roundTestBuyers(s,round){
+  const linked=new Set(Object.entries(round.orders||{}).filter(([,o])=>Object.values(o.quantities||{}).some(q=>q>0)).map(([id])=>id));
+  for(const sale of s.sales||[])if(!sale.void&&sale.chargeRoundId===round.id&&sale.buyerId)linked.add(sale.buyerId);
+  for(const e of s.events||[])if(e.roundId===round.id)for(const row of e.billing?.household||[])if(row.buyerId)linked.add(row.buyerId);
+  return s.buyers.filter(b=>b.testOnly&&linked.has(b.id));
+}
+export function promoteRoundTestBuyers(s,round,confirmedIds){
+  const required=roundTestBuyers(s,round),confirmed=new Set(confirmedIds||[]);
+  if(required.length!==confirmed.size||required.some(b=>!confirmed.has(b.id)))
+    throw Error('実績に切り替える購入者を確認し直してください');
+  const normalized=name=>String(name||'').normalize('NFKC').replace(/[\s　]+/g,'');
+  if(required.some(b=>s.buyers.some(other=>other.id!==b.id&&normalized(other.name)===normalized(b.name))))
+    throw Error('同じ名前の購入者がいます。別人かどうかを確認してください');
+  for(const b of required){b.testOnly=false;b.active=true;}
 }
 export function setTest(s, round, test) {
   if (round.test === test) return;

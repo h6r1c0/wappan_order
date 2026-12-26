@@ -1,3 +1,6 @@
+import {roundProductChoices} from './procurement-groups.js';
+import {OrderReviewEditor} from './order-review.jsx';
+import {orderReviewAllowed} from './order-review.js';
 import {billingAudit} from './collection-workflow.js';
 import {client} from './store.js';
 import {Shortage} from './shortage-ui';
@@ -14,7 +17,7 @@ import {Markets} from './markets';
 import {ExcelImport} from './masters';
 import {TaskIcon} from './task-icon';
 import {PrintPrep} from './print-prep.jsx';
-import {productDisplayName} from './product-names.js';
+import {productDisplayName,productChoiceName} from './product-names.js';
 import {OrderTransfer,OrderTransferHistory} from './order-transfer.jsx';
 import {estimatePrice} from './price-estimate.js';
 import {externalSalesSummary} from './external-sales-summary.js';
@@ -39,6 +42,8 @@ import {
   today,
   invoiceDeductions,
   setTest,
+  roundTestBuyers,
+  promoteRoundTestBuyers,
   monthProductsImported,
   faxProducts,
 } from "./domain";
@@ -152,7 +157,6 @@ function Round({ round: r, initialTab = null, snackFocus, onOpenSnack, back }) {
   const [tab, setTab] = useState(initialTab),
     [returnStage, setReturnStage] = useState(null),
     [adjustProduct, setAdjustProduct] = useState(null),
-    [adjustQty, setAdjustQty] = useState(0),
     [lastPurpose, setLastPurpose] = useState("個人注文"),
     [lastSavedBuyer, setLastSavedBuyer] = useState(null),
     [buyerId, setBuyerId] = useState(null),
@@ -325,7 +329,7 @@ function Round({ round: r, initialTab = null, snackFocus, onOpenSnack, back }) {
               {unpricedOrderLines(r,draft).length>0 &&
                 <p className="notice compact-notice">⚠ 販売価格未確認：{unpricedOrderLines(r,draft).map(x=>`${x.name} ×${x.qty}`).join('、')}。商品は注文に残し、請求額は価格確定まで未確定です。</p>}
               <ProductQuantityEditor
-                products={r.products}
+                products={roundProductChoices(r,r.products,draft.quantities,r.orders[buyerId]?.quantities)}
                 quantities={draft.quantities}
                 onChange={(quantities) => setDraft({ ...draft, quantities,
                   cutQuantities: Object.fromEntries(Object.entries(draft.cutQuantities || {}).map(([id, qty]) => [id, Math.min(qty, quantities[id] || 0)])) })}
@@ -435,17 +439,15 @@ function Round({ round: r, initialTab = null, snackFocus, onOpenSnack, back }) {
           <h2>発注一覧</h2>
           {deliveryTotals(state,r).map((p) => (
             <div className="delivery-total-row" key={p.id}>
-              <span className="delivery-name">{productDisplayName(p.name)}</span>
+              <span className="delivery-name">{productChoiceName(p)}</span>
               <span className="delivery-parts">{[["個人",p.personal],["販売",p.sales],["おやつ",p.snack]].filter(([,n])=>n>0).map(([name,n])=>`${name}${n}`).join("｜")}</span>
               <strong className="delivery-amount">{p.qty}個</strong>
-              {r.status==='入力中' && <div className={`fax-adjust ${adjustProduct===p.id?'editing':''}`}>{adjustProduct===p.id ? <>
-                <Qty label={`${p.name} 販売用の最終調整`} value={adjustQty} min={salesCutQuantities(state,r.id)[p.id]||0} onChange={setAdjustQty}/>
-                <Button onClick={async()=>{if(await save(s=>setSalesOrderQuantities(s,r.id,{...salesOrderQuantities(s,r.id),[p.id]:adjustQty}),'発注前の販売用数量を調整'))setAdjustProduct(null);}}>保存</Button>
-                <button type="button" className="text-action" onClick={()=>setAdjustProduct(null)}>取消</button>
-              </> : <button type="button" className="text-action" aria-label={`${p.name}の販売用数量を調整`} onClick={()=>{setAdjustProduct(p.id);setAdjustQty(p.sales);}}>調整</button>}</div>}
+              {orderReviewAllowed(state,r) && <div className={`fax-adjust ${adjustProduct===p.id?'editing':''}`}>{adjustProduct===p.id ?
+                <OrderReviewEditor key={p.id} round={r} total={p} onClose={()=>setAdjustProduct(null)}/> :
+                <button type="button" className="text-action" aria-label={`${p.name}の注文数量を修正`} onClick={()=>setAdjustProduct(p.id)}>数量修正</button>}</div>}
             </div>
           ))}
-          {!productTotals(r).length && (
+          {!deliveryTotals(state,r).length && (
             <Empty>注文を入力すると商品別数量が表示されます。</Empty>
           )}
           <button type="button" className="text-action" onClick={() => moveTo("販売用")}>販売用の数量を変更 ›</button>
@@ -601,10 +603,12 @@ function Invoice({ round: r }) {
   );
 }
 function RoundSettings({ round: r, onClose, onDeleted }) {
-  const { save, notify } = useApp();
+  const { state, save, notify } = useApp();
   const [date, setDate] = useState(r.date),
     [test, setIsTest] = useState(r.test),
     [note, setNote] = useState(r.note);
+  const [confirmBuyers,setConfirmBuyers]=useState(false);
+  const testBuyers=r.test&&!test?roundTestBuyers(state,r):[];
   return (
     <Modal title="注文の詳細" onClose={onClose}>
       <form
@@ -614,6 +618,7 @@ function RoundSettings({ round: r, onClose, onDeleted }) {
             notify(r.test ? 'テスト扱いのままです。実績にするにはチェックを外してから保存してください' : '変更はありません');
             return;
           }
+          if(testBuyers.length&&!confirmBuyers)return;
           if (
             test !== r.test &&
             !confirm(
@@ -624,6 +629,7 @@ function RoundSettings({ round: r, onClose, onDeleted }) {
           if (
             await save((s) => {
               const round = s.rounds.find((x) => x.id === r.id);
+              if(round.test&&!test)promoteRoundTestBuyers(s,round,testBuyers.map(b=>b.id));
               Object.assign(round, { date, note });
               setTest(s, round, test);
             }, "注文回の設定を保存")
@@ -644,9 +650,10 @@ function RoundSettings({ round: r, onClose, onDeleted }) {
         <Check
           label="テスト入力・年度集計から除外"
           checked={test}
-          onChange={setIsTest}
+          onChange={value=>{setIsTest(value);setConfirmBuyers(false);}}
         />
-        <Button type="submit">{r.test && !test ? '実績に切り替えて保存' : '設定を保存'}</Button>
+        {testBuyers.length>0&&<div className="notice"><p>この注文回にテスト専用の購入者がいます。実際の購入者として通常の注文でも選択できるようにします（履歴・購入者IDはそのまま）。</p><p>{testBuyers.map(b=>b.name).join("、")}</p><Check label="全員、実際の購入者であることを確認" checked={confirmBuyers} onChange={setConfirmBuyers}/></div>}
+        <Button type="submit" disabled={!!testBuyers.length&&!confirmBuyers}>{r.test && !test ? '実績に切り替えて保存' : '設定を保存'}</Button>
       </form>
       {r.test && (
         <p className="notice">この注文回はテスト扱いで、年度集計には含まれていません。実際の注文として使う場合は、上の「テスト入力・年度集計から除外」のチェックを外し、「実績に切り替えて保存」を押してください。保存後に画面の「テスト」表示が消えたことを確認できます。</p>

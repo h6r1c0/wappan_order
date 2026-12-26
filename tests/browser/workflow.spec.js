@@ -1085,10 +1085,12 @@ test('11/5レビュー：再指摘のセット、任意販売場所、利益の�
 test('発注前の販売数を一覧上で調整し、工程移動で見出しへ自動スクロールする',async({page,context})=>{
   const shared={state:preparedState(),revision:0};const r=newRound(shared.state,'2026-09-11',true);r.orders.hori={name:'ホリ',quantities:{walnut:2}};shared.state.rounds.push(r);
   await backend(context,shared);await login(page);await page.locator('.round-list-item').click();await page.locator('.stage-2 > .stage-trigger').click();
-  await page.getByRole('button',{name:/くるみパンの販売用数量を調整/}).click();
-  await page.getByRole('button',{name:'くるみパン 販売用の最終調整を増やす'}).click();
+  await page.getByRole('button',{name:/くるみパンの注文数量を修正/}).click();
+  await page.getByLabel('訂正する注文区分').selectOption('sales');
+  await page.getByRole('button',{name:'変更後の注文数量を増やす'}).click();
+  await expect(page.getByText('発注合計 2 → 3個')).toBeVisible();
   expect(shared.state.stocks.find(s=>s.productId==='walnut')).toBeUndefined();
-  await page.locator('.fax-adjust').getByRole('button',{name:'保存',exact:true}).click();
+  await page.locator('.fax-adjust').getByRole('button',{name:'注文数量を保存',exact:true}).click();
   expect(shared.state.stocks.find(s=>s.productId==='walnut').qty).toBe(1);await expect(page.locator('.delivery-total-row').filter({hasText:'くるみパン'})).toContainText('3個');
   await mobileShots(page,'fax-adjust');
   await page.locator('.stage-3 > .stage-trigger').click();await expect(page.locator('.stage-3 > .stage-content').getByText('欠品確認',{exact:true})).toBeVisible();
@@ -1934,4 +1936,75 @@ test('11/15レビュー：過去の手入力売上を全体線に表示し内訳
   await chart.getByRole('button',{name:/2026-09-11 .*内訳/}).click();await expect(chart.getByRole('status')).toContainText('全体 430円');
  for(const width of [320,375,430]){await page.setViewportSize({width,height:812});await chart.scrollIntoViewIfNeeded();expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);await page.screenshot({path:`test-results/manual-sales-${browserName}-${width}.png`});}
  expect(shared.state).toEqual(before);expect(shared.revision).toBe(0);
+});
+
+test('貼り付け：既存商品検索では候補選択だけで注文を変更せず、元文章の包装違いを拒否',async({page,context})=>{
+ const s=preparedState(),r=newRound(s,'2026-11-27');s.rounds.push(r);
+ for(const [id,name] of [['white-3','天然酵母ハイジの白パン3個'],['white-6','リーン天然酵母ちびハイジの白パン6個'],['milk4','ミルクスティック4本'],['other3','架空の別商品3個']])r.products.push({id,name,category:'パン',price:300,cost:200});
+ const shared={state:s,revision:0};await backend(context,shared);await login(page);
+ await page.locator('.round-list-item').click();await page.locator('.stage-1 > .stage-trigger').click();
+ await page.getByRole('button',{name:'注文内容を貼り付け'}).click();
+ const dialog=page.getByRole('dialog');
+ await dialog.getByRole('textbox',{name:'注文内容',exact:true}).fill('ホリ\nハイジ白パン 3個入り 1');
+ await dialog.getByRole('button',{name:'取込内容を確認'}).click();
+ await expect(dialog.getByText('保存対象 1行／残る保留・要確認 0行')).toBeVisible();
+ await dialog.getByRole('button',{name:'ハイジ白パン 3個入り 1を編集'}).click();
+ await dialog.getByRole('button',{name:'すべての商品から探す'}).click();
+ await dialog.getByLabel('既存商品を検索').fill('ミルクスティック');
+ await expect(dialog.getByRole('button',{name:/ミルクスティック4本.*販売単位/})).toBeDisabled();
+ await dialog.getByLabel('既存商品を検索').fill('架空の別商品');
+ await dialog.getByRole('button',{name:'架空の別商品3個',exact:true}).click();
+ await expect(dialog.locator('.batch-import-name')).toContainText('天然酵母ハイジ');
+ await dialog.getByRole('button',{name:'選んだ商品を使用'}).click();
+ await expect(dialog.getByRole('alert')).toContainText('元の文章と商品名が大きく異なります');
+ await dialog.getByRole('alert').getByRole('button',{name:'取消'}).click();
+ for(const width of [320,375,430]){await page.setViewportSize({width,height:812});expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);}
+ await dialog.getByRole('button',{name:'保存',exact:true}).click();
+ expect(shared.state.rounds[0].orders.hori.quantities['white-3']).toBe(1);
+ expect(shared.state.rounds[0].orders.hori.quantities['milk4']).toBeUndefined();
+});
+
+test('注文安全：確認済み同一商品の個人数量だけを訂正し、3幅で操作できる',async({page,context})=>{
+ const s=preparedState(),r=newRound(s,'2026-11-27',true);s.rounds.push(r);
+ s.buyers.push({id:'fake-buyer',name:'架空購入者',active:true,fixed:[]});
+ r.products.push({id:'fake-old',name:'架空パン(涼) 1個',price:180,cost:150,category:'パン'},{id:'fake-new',name:'架空パン1個',price:210,cost:170,category:'パン'});
+ r.orders.hori={name:'ホリ',quantities:{'fake-new':2}};
+ r.orders['fake-buyer']={name:'架空購入者',quantities:{'fake-old':1}};
+ r.procurementGroups=[{name:'架空パン',primaryId:'fake-new',memberIds:['fake-old','fake-new'],evidence:'架空確認'}];
+ const shared={state:s,revision:0};await backend(context,shared);await login(page);await page.locator('.round-list-item').click();await page.locator('.stage-2 > .stage-trigger').click();
+ const row=page.locator('.delivery-total-row').filter({hasText:'架空パン'});
+ await expect(row).toHaveCount(1);await expect(row).toContainText('3個');
+ await row.getByRole('button',{name:'架空パンの注文数量を修正'}).click();
+ await row.getByLabel('訂正する注文区分').selectOption('personal');
+ await row.getByLabel('購入者',{exact:true}).selectOption('fake-buyer');
+ await expect(row.getByText(/現在 1 → 変更後 1/)).toBeVisible();
+ await row.getByRole('button',{name:'変更後の注文数量を減らす'}).click();
+ await expect(row.getByText('発注合計 3 → 2個')).toBeVisible();
+ for(const width of [320,375,430]){await page.setViewportSize({width,height:812});expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);await row.screenshot({path:`test-results/order-safety-review-${width}.png`});}
+ await row.getByRole('button',{name:'注文数量を保存'}).click();
+ expect(shared.state.rounds[0].orders['fake-buyer'].quantities['fake-old']).toBe(0);
+ expect(shared.state.rounds[0].orders.hori.quantities['fake-new']).toBe(2);
+ await expect(row).toContainText('2個');expect(shared.state.stocks).toHaveLength(0);
+});
+
+test('注文安全：実績化はテスト専用の既存購入者を明示確認し、保存後も年度集計区分を維持',async({page,context})=>{
+ const s=preparedState(),r=newRound(s,'2026-11-27',true);s.rounds.push(r);
+ s.buyers.push({id:'fake-buyer',name:'架空購入者',active:false,testOnly:true,fixed:[]},{id:'other-test',name:'別の試験者',active:false,testOnly:true,fixed:[]});
+ r.orders['fake-buyer']={name:'架空購入者',quantities:{milk:2}};setSalesOrderQuantities(s,r.id,{milk:1});
+ const shared={state:s,revision:0};await backend(context,shared);await login(page);await page.locator('.round-list-item').click();
+ await page.getByRole('button',{name:'詳細',exact:true}).click();
+ const modal=page.getByRole('dialog');await modal.getByLabel('テスト入力・年度集計から除外').uncheck();
+ const save=modal.getByRole('button',{name:'実績に切り替えて保存'});
+ await expect(save).toBeDisabled();await expect(modal.getByText('架空購入者',{exact:true})).toBeVisible();
+ await modal.getByLabel('全員、実際の購入者であることを確認').check();
+ for(const width of [320,375,430]){await page.setViewportSize({width,height:812});expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);await modal.screenshot({path:`test-results/order-safety-actual-${width}.png`});}
+ page.once('dialog',d=>d.accept());await save.click();await expect(modal).toHaveCount(0);
+ expect(shared.state.rounds[0].test).toBe(false);
+ expect(shared.state.buyers.find(b=>b.id==='fake-buyer')).toMatchObject({active:true,testOnly:false});
+ expect(shared.state.buyers.find(b=>b.id==='other-test').testOnly).toBe(true);
+ expect(shared.state.stocks[0].test).toBe(false);
+ expect(report(shared.state,'2026-04-01','2027-03-31',2026).rows.filter(x=>x.id===r.id)).toHaveLength(1);
+ expect(shared.state.collectionEntries).toHaveLength(0);
+ await page.reload();await page.locator('.round-list-item').click();await page.getByRole('button',{name:'詳細',exact:true}).click();
+ await expect(page.getByRole('dialog').getByLabel('テスト入力・年度集計から除外')).not.toBeChecked();
 });

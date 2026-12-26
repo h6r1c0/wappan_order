@@ -3097,3 +3097,16 @@ main[data-page='集計'] .hero progress::-webkit-progress-bar {background:#385c7
 .settings-nav button[aria-selected='true'] { position:relative; border-bottom-color:transparent; }
 .buyer-index button.selected::after,
 .settings-nav button[aria-selected='true']::after { content:'';position:absolute;left:3px;right:3px;bottom:1px;height:5px;background:#286c47 url('./assets/pencil/green-deep.png') center/100% 100% no-repeat;mask:url('./assets/crayon-underline.svg') center/100% 100% no-repeat;pointer-events:none; }
+
+/* Order review edits the selected source order, not an unlabelled supplier adjustment. */
+.review-quantity-editor {display:grid;gap:8px;min-width:0;width:100%;padding:8px 0;}
+.review-quantity-editor select {width:100%;min-width:0;}
+.review-quantity-editor p {margin:0;}
+.review-quantity-editor strong {font-size:.95rem;}
+.batch-product-search {grid-column:1/-1;flex:1 1 100%;min-width:0;display:grid;gap:6px;}
+.batch-product-search .field {margin:0;}
+.batch-product-search .batch-all-products {justify-self:start;}
+.batch-search-results {max-height:240px;overflow:auto;overscroll-behavior:contain;touch-action:pan-y;border:1px solid var(--line);border-radius:6px;}
+.batch-search-results button {display:block;text-align:left;width:100%;min-height:44px;border:0;border-bottom:1px solid var(--line);padding:8px;background:transparent;color:inherit;}
+.batch-search-results button.chosen {background:#e4eee7;outline:2px solid #3e624d;outline-offset:-2px;}
+.batch-search-results button:disabled {opacity:.55;}

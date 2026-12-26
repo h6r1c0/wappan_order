@@ -1,3 +1,4 @@
+import {procurementGroup,procurementMembers,validateProcurementGroups} from './procurement-groups.js';
 // Demand stays immutable; fulfillment and its audit trail are separate.
 export const receivedQuantity = item => item.receivedQty ?? item.qty;
 export const deliveredQuantity = (order, id) =>
@@ -7,17 +8,18 @@ const count = (n, label) => {
   return n;
 };
 export function shortageRecipients(state, round, productId) {
-  const rows = Object.entries(round.orders).filter(([, o]) => o.quantities[productId] > 0)
-    .map(([id, o]) => ({key:`buyer:${id}`, buyerId:id, name:o.name, qty:o.quantities[productId], kind:'buyer'}));
-  for (const stock of state.stocks.filter(s => s.roundId === round.id && s.productId === productId && !s.eventId && !s.sourceStockId && s.qty > 0))
+  const members=procurementMembers(round,productId),grouped=members.length>1;
+  const rows = Object.entries(round.orders).flatMap(([id,o])=>members.filter(pid=>o.quantities[pid]>0).map(pid=>({key:grouped?`buyer:${id}:${pid}`:`buyer:${id}`, buyerId:id, name:o.name, qty:o.quantities[pid], kind:'buyer',...(grouped?{productId:pid}:{})})));
+  for (const stock of state.stocks.filter(s => s.roundId === round.id && members.includes(s.productId) && !s.eventId && !s.sourceStockId && !s.sourceOrderTransferId && s.qty > 0))
     rows.push({key:`stock:${stock.id}`, stockId:stock.id, name:`販売用${stock.cut ? '（カット）' : ''}`, qty:stock.qty, kind:'stock'});
   for (const event of state.events.filter(e => e.roundId === round.id))
-    for (const line of event.lines.filter(l => l.productId === productId && !l.sourceStockId && l.qty > 0))
+    for (const line of event.lines.filter(l => members.includes(l.productId) && !l.sourceStockId && l.qty > 0))
       rows.push({key:`snack:${line.id}`, eventId:event.id, lineId:line.id, name:'おやつ用', qty:line.qty, kind:'snack'});
   return rows;
 }
 export function fairAllocation(people, received, random = () => crypto.getRandomValues(new Uint32Array(1))[0] / 4294967296) {
   count(received, '実入荷数');
+  if(new Set(people.map(p=>p.buyerId||p.key)).size!==people.length)throw Error('同じ購入者に複数の商品記録があります。手動で配分してください');
   if (received > people.reduce((n,p)=>n+p.qty,0)) throw Error('実入荷数が注文数を超えています');
   const result = Object.fromEntries(people.map(p => [p.key,0]));
   let left = received;
@@ -37,7 +39,9 @@ export function applyShortage(state, roundId, productId, received, allocations, 
   const round=state.rounds.find(r=>r.id===roundId), product=round?.products.find(p=>p.id===productId);
   if (!product || round.status === '入力中') throw Error('先に発注を確定してください');
   if (!['manual','lottery'].includes(method)) throw Error('配分方法を確認してください');
+  if(procurementGroup(round,productId)&&procurementGroup(round,productId).primaryId!==productId)throw Error('発注一覧の同一商品を選んでください');
   const rows=shortageRecipients(state,round,productId);
+  if(method==='lottery'&&new Set(rows.filter(p=>p.kind==='buyer').map(p=>p.buyerId)).size!==rows.filter(p=>p.kind==='buyer').length)throw Error('同じ購入者に複数の商品記録があります。手動で配分してください');
   if (expectedRecipients && JSON.stringify(rows)!==JSON.stringify(expectedRecipients)) throw Error('注文内容が変わりました。配分をやり直してください');
   count(received,'実入荷数');
   if (received >= rows.reduce((n,p)=>n+p.qty,0)) throw Error('不足のある商品の実入荷数を入力してください');
@@ -67,7 +71,7 @@ export function applyShortage(state, roundId, productId, received, allocations, 
   if (total !== received) throw Error('配分合計を実入荷数に合わせてください');
   for (const row of rows) {
     const n=allocations[row.key];
-    if (row.kind==='buyer') {const o=round.orders[row.buyerId];o.deliveredQuantities??={};o.deliveredQuantities[productId]=n;}
+    if (row.kind==='buyer') {const o=round.orders[row.buyerId];o.deliveredQuantities??={};o.deliveredQuantities[row.productId||productId]=n;}
     if (row.kind==='stock') state.stocks.find(s=>s.id===row.stockId).receivedQty=n;
     if (row.kind==='snack') state.events.find(e=>e.id===row.eventId).lines.find(l=>l.id===row.lineId).receivedQty=n;
   }
@@ -92,6 +96,7 @@ export function shortageMessage(record, allocation) {
 }
 export function validateFulfillment(state) {
   for (const r of state.rounds) {
+    validateProcurementGroups(r);
     for (const o of Object.values(r.orders)) for (const [id,n] of Object.entries(o.deliveredQuantities||{})) {
       count(n,'実渡し数');if (!Object.hasOwn(o.quantities,id)||n>o.quantities[id]) throw Error('実渡し数が元注文数を超えています');
     }
