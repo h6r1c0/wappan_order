@@ -4,6 +4,18 @@ import {salesOrderQuantities,snackOrderQuantities} from './commerce.js';
 import {confirmLinePrice} from './collection-workflow.js';
 import {knownDistinctProducts} from './product-names.js';
 import {samePack,aliasKey} from './line-import.js';
+import {permanentProduct} from './excel.js';
+// A confirmed identity is not a decision to stop future sales. Protect a
+// continuing entry from being retired in favour of a one-round/month entry
+// or a narrower availability window. Historical one-time entries may still
+// be retired in favour of the current entry without altering their snapshots.
+function assertContinuingAvailability(old,primary){
+ const continuing=p=>permanentProduct(p.name)||p.lifecycle==='permanent'||p.lifecycle!=='once';
+ if(!continuing(old))return;
+ if(!continuing(primary)||(primary.start&&(!old.start||primary.start>old.start))||
+   (primary.end&&(!old.end||primary.end<old.end)))
+   throw Error('旧商品の取扱期間が狭まります。通常利用・期間限定の設定を先に確認してください');
+}
 // Only an explicitly confirmed master relationship. Historical IDs and every
 // round's snapshot remain unchanged. A fixed order referencing the old ID must
 // be reviewed separately; do not silently retire it.
@@ -13,6 +25,7 @@ export function retireConfirmedMasterDuplicate(state,{primaryId,oldId,evidence})
    !String(evidence||'').trim()||primary.category!==old.category)
    throw Error('確認した商品・同一性の根拠を指定してください');
  if(knownDistinctProducts(primary,old))throw Error('確認済みの別商品は統合できません');
+ assertContinuingAvailability(old,primary);
  if(!samePack(old.sourceName||old.name,primary)||!samePack(primary.sourceName||primary.name,old))
    throw Error('販売単位を確認してください');
  if(state.buyers.some(b=>b.fixed?.some(f=>f.productId===oldId)))throw Error('旧商品IDの定期注文を先に確認してください');

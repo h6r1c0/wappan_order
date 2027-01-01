@@ -59,3 +59,24 @@ test('名称のない支払い済み販売は一度だけ売上へ入り、個�
   const after=report(state,r.date,r.date,2026).rows.find(x=>x.id===state.sales[0].id);
   assert.equal(after.revenue,first.revenue);
 });
+
+test('確認済み同一商品でも常設定番を期間限定IDへ寄せて翌月の商品を消さない',async()=>{
+  const {retireConfirmedMasterDuplicate}=await import('../src/master-identity.js');
+  const state=initialState();
+  const old={id:'old-form',name:'架空パン',sourceName:'架空パン4本',category:'パン',mode:'manual',manual:280,active:true,lifecycle:'permanent'};
+  const next={id:'new-form',name:'架空パン4本',sourceName:'架空パン4本',category:'パン',mode:'auto',gross:297,active:true,lifecycle:'once',importMonth:'2026-11'};
+  state.products.push(old,next);
+  const round=newRound(state,'2026-11-27');state.rounds.push(round);
+  const before=structuredClone(state);
+  const options={oldId:old.id,primaryId:next.id,evidence:'包装の同一性のみ確認'};
+  assert.throws(()=>retireConfirmedMasterDuplicate(state,options),/取扱期間/);
+  assert.deepEqual(state,before);
+  next.lifecycle='permanent';next.end='2026-11-30';
+  assert.throws(()=>retireConfirmedMasterDuplicate(state,options),/取扱期間/);
+  next.end='';
+  const historical=structuredClone(round);
+  retireConfirmedMasterDuplicate(state,options);
+  assert.deepEqual(round,historical);
+  assert.equal(newRound(state,'2026-12-18').products.some(p=>p.id===next.id),true);
+  assert.equal(newRound(state,'2026-12-18').products.some(p=>p.id===old.id),false);
+});
