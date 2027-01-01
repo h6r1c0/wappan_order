@@ -12,7 +12,7 @@ export function SalesPaste({roundId}){
  const ready=plan&&!plan.issues.length&&!Object.keys(plan.stockIssues).length&&!Object.keys(plan.rowIssues).length;
  const update=(i,patch)=>{setParsed(p=>({...p,rows:p.rows.map((r,j)=>j===i?{...r,...patch}:r)}));setConfirmedStocks([]);setConfirmedCash(false);request.current=null;};
  const updateSupplement=(g,i,stockId)=>{setParsed(p=>({...p,supplements:p.supplements.map((s,j)=>j===g?{...s,rows:s.rows.map((r,k)=>k===i?{...r,stockId}:r)}:s)}));request.current=null;};
- const begin=()=>{setOpen(true);setNotice('');setDate(round.date);setSource('');setParsed(null);setEdit(-1);setShowAll(false);setConfirmedCash(false);setConfirmedStocks([]);request.current=null;};
+ const begin=()=>{if(document.querySelector('.sales-workspace[data-unsaved="true"]')){setNotice('手動の割当入力が残っています。先に保存・取消してから貼り付けてください。');return;}setOpen(true);setNotice('');setDate(round.date);setSource('');setParsed(null);setEdit(-1);setShowAll(false);setConfirmedCash(false);setConfirmedStocks([]);request.current=null;};
  const close=()=>{if(!lock.current)setOpen(false);};
  if(!round||!['納品済み','精算済み'].includes(round.status)||round.collectionClose)return null;
  const personalGroups=plan?.groups.filter(g=>g.kind==='buyer')||[],groupedBuyers=new Map();

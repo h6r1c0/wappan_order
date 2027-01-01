@@ -67,3 +67,17 @@ test('価格・在庫・既存請求の状態変化は古いプレビューを�
  addSale(s,stock,{date:r.date,qty:1,destinationType:'external',paymentStatus:'paid'});
  const before=structuredClone(s);assert.throws(()=>applySalesPaste(s,r.id,p,options(r),'stale',plan));assert.deepEqual(s,before);
 });
+test('包装単位入りの明示見出し・通常選択外の別人・実際の入金日と既存現金は確認対象',()=>{
+ const f=setup(),{s,r,stock}=f;
+ stock.name='検証パン 2個';r.products.find(x=>x.id===stock.productId).name=stock.name;
+ const p=parseSalesPaste('【購入者への振り分け】\n商品: 検証パン 2個\n検証甲 1\n【支払い済み】\n検証パン 2個 1',s,r);
+ assert.equal(p.rows.length,2);assert.equal(p.rows[0].stockId,stock.id);assert.equal(p.rows[0].qty,1);
+ s.collectionEntries.push({id:'qa-receipt',roundId:r.id,date:r.date,buyerId:'qa-a',received:300});
+ const plan=planSalesPaste(s,r.id,p,options(r));
+ assert.ok(plan.issues.some(x=>x.includes('既存入金')));
+ assert.ok(plan.stockIssues[stock.id].some(x=>x.includes('請求・集金')));
+ const wrong=parseSalesPaste('【支払い済み】\n検証パン 3個 1',s,r);
+ assert.equal(wrong.rows[0].stockId,'');assert.ok(planSalesPaste(s,r.id,wrong,options(r)).rowIssues[0]);
+ const dated=parseSalesPaste('【支払い済み】\n検証パン 2個 1\n【支払い済みの内訳補足】\n検証丙\n検証パン 2個 1\n合計'+stock.price+'円\n検証丙ともに10月17日支払い済み。',s,r);
+ assert.ok(planSalesPaste(s,r.id,dated,options(r)).supplements[0].issues.some(x=>x.includes('支払日')));
+});

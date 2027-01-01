@@ -85,11 +85,14 @@ export function parseSalesPaste(text,s,r){
     if(!/\d/u.test(h)){group={name:h,rows:[],total:null};supplements.push(group);}else issues.push('読み取れない内訳補足：'+line);
     continue;
   }
+  // Explicit headings must be interpreted before quantity parsing: the
+  // final number in a product name may be the package, not a sale quantity.
+  if(!paidSection&&/^商品\s*[:：]/u.test(h)){flush();pendingHeading=h;mode='product';product=h.replace(/^商品\s*[:：]\s*/u,'');continue;}
+  if(!paidSection&&/^購入者\s*[:：]/u.test(h)){flush();pendingHeading=h;mode='buyer';buyer=h.replace(/^購入者\s*[:：]\s*/u,'');continue;}
   const q=parseQty(line);
+  if(q&&mode==='product'&&!paidSection&&!q.paid&&q.listed==null&&pasteProductOptions(s,r,h).exact.length&&!pasteBuyerOptions(s,q.label).length){flush();pendingHeading=h;product=h;continue;}
   if(!q){
     const p=pasteProductOptions(s,r,h),b=pasteBuyerOptions(s,h);
-    if(/^商品\s*[:：]/u.test(h)){flush();pendingHeading=h;mode='product';product=h.replace(/^商品\s*[:：]\s*/u,'');continue;}
-    if(/^購入者\s*[:：]/u.test(h)){flush();pendingHeading=h;mode='buyer';buyer=h.replace(/^購入者\s*[:：]\s*/u,'');continue;}
     if(mode==='paid'){issues.push('支払い済みの商品・数量を確認：'+line);continue;}
     if(p.exact.length&&!b.length){flush();pendingHeading=h;mode='product';product=h;continue;}
     if(b.length&&!p.exact.length){flush();pendingHeading=h;mode='buyer';buyer=h;continue;}

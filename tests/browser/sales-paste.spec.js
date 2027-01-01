@@ -8,12 +8,12 @@ for(const width of [320,375,430])test(`園内販売貼付：${width}px 確認・
  const state=initialState();state.products.forEach(p=>{if(p.manual==null)p.gross=300;p.cost=100;});state.productImports.push('2026-10');
  state.buyers=[{id:'qa-a',name:'検証甲',kana:'こう',active:true,fixed:[]},{id:'qa-b',name:'検証乙',kana:'おつ',active:false,fixed:[]}];
  const round=newRound(state,'2026-10-16');state.rounds.push(round);setSalesOrderQuantities(state,round.id,{walnut:4,brown:3});
- round.status='納品済み';round.invoice=700;round.shortageConfirmation='no';upgrade(state);
+ round.status='納品済み';round.invoice=700;round.shortageConfirmation='none';upgrade(state);
  const st=state.stocks.find(x=>x.productId==='walnut'),st2=state.stocks.find(x=>x.productId==='brown'),shared={state,revision:0};
  const original=structuredClone(state),source=`【購入者への振り分け】\n${st.name}\n検証甲 2\n検証乙 1\n【支払い済み】\n${st.name} 1\n${st2.name} 3\n【支払い済みの内訳補足】\n検証丙\n${st2.name} 1\n合計${st2.price}円`;
  await backend(context,shared);await login(page);await page.locator('.round-list-item').click();
- await page.locator('.stage-3 > .stage-trigger').click();
- const section=page.locator('#sales-after-work');await section.locator('summary').first().click();
+ const stage=page.locator('.stage-3 > .stage-trigger');if(await stage.getAttribute('aria-expanded')!=='true')await stage.click();
+ const section=page.locator('#sales-after-work');if(await section.getAttribute('open')===null)await section.locator('summary').first().click();
  const open=page.getByRole('button',{name:'販売記録を貼り付け'});
  await open.click();await page.getByLabel('販売記録の文章').fill(source);await page.getByRole('button',{name:'販売内容を確認'}).click();
  let save=page.getByRole('button',{name:'販売記録を一括保存'});
