@@ -26,7 +26,13 @@ async function snapshot(page,engine,width,name,oldCss,cover=false){
   const size=await page.evaluate(()=>({width:innerWidth,scroll:document.documentElement.scrollWidth}));
   expect(size.scroll).toBeLessThanOrEqual(size.width);
   const metrics=await page.evaluate(cover=>{const targets=cover?['.login-brand','.school-logo','.login input','.login form > .button']:['.collection-pay'];return targets.flatMap(selector=>[...document.querySelectorAll(selector)].map(e=>{const r=e.getBoundingClientRect();return [Math.round(r.width),Math.round(r.height)];}));},cover);
-  await page.screenshot({path:`test-results/flat-${engine}-${width}-${name}-${label}.png`,fullPage:cover,animations:'disabled'});
+  await page.screenshot({path:`design-review/flat-${engine}-${width}-${name}-${label}.png`,fullPage:cover||name==='collection',animations:'disabled'});
+  if(name==='collection'){
+   const full=page.locator('.collection-quick-actions').filter({has:page.locator('.pay-full')}).first();
+   const split=page.locator('.collection-quick-actions').filter({has:page.locator('.pay-past')}).filter({has:page.locator('.pay-current')}).first();
+   await full.screenshot({path:`design-review/flat-${engine}-${width}-full-${label}.png`,animations:'disabled'});
+   await split.screenshot({path:`design-review/flat-${engine}-${width}-split-${label}.png`,animations:'disabled'});
+  }
   return metrics;
  };
  let previous;
