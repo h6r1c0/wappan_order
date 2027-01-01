@@ -163,12 +163,27 @@ test('隔離Postgresで確定訂正候補を通常のrevision付き保存・再�
   await db.exec("create role anon;create role authenticated;create schema auth;create table auth.users(id uuid primary key,email text unique);create function auth.uid() returns uuid language sql stable as $$select nullif(current_setting('request.jwt.claim.sub',true),'')::uuid$$;grant usage on schema auth to authenticated;grant execute on function auth.uid() to authenticated;");
   const folder=new URL('../supabase/migrations/',import.meta.url);
   for(const f of (await fs.readdir(folder)).filter(f=>f.endsWith('.sql')).sort())await db.exec(await fs.readFile(new URL(f,folder),'utf8'));
+  await db.exec(await fs.readFile(new URL('../supabase/drafts/confirmed-correction-transition.sql',import.meta.url),'utf8'));
   const id='00000000-0000-0000-0000-000000000001';
   await db.exec(`insert into auth.users values('${id}','fixture@example.test');insert into wappan_private.wappan_staff(user_id) values('${id}');set role authenticated;set "request.jwt.claim.sub"='${id}';`);
   const {s,r,opts}=priceFixture(),before=structuredClone(s);
   assert.equal((await db.query("select public.wappan_save(0,$1,'fixture') rev",[before])).rows[0].rev,1);
   const expectedPreview=previewConfirmedGroupCorrection(s,r.id,opts);
   applyConfirmedGroupCorrection(s,r.id,opts,{expectedPreview,reason:'確認済み架空訂正',requestId:'isolated-save'});
+  for(const tamper of [
+   p=>p.rounds[0].orders.hori.quantities.old=2,
+   p=>p.rounds[0].products.find(x=>x.id==='old').cost=999,
+   p=>p.rounds[0].products.find(x=>x.id==='new').price=999,
+   p=>p.rounds[0].confirmedCorrections[0].preview.pricePlan.delta=999,
+   p=>p.rounds[0].confirmedCorrections[0].preview.buyers[0].quantity=99,
+   p=>p.rounds[0].procurementGroups[0].evidence='別の根拠',
+   p=>p.buyers[0].active=false,
+  ]){
+   const corrupted=structuredClone(s);tamper(corrupted);
+   await assert.rejects(()=>db.query("select public.wappan_save(1,$1,'invalid correction')",[corrupted]),/Confirmed correction|Invalid/);
+   const current=(await db.query("select data,revision from public.wappan_workspace")).rows[0];
+   assert.deepEqual(current,{data:before,revision:1});
+  }
   assert.equal((await db.query("select public.wappan_save(1,$1,'isolated correction') rev",[s])).rows[0].rev,2);
   const saved=(await db.query("select data,revision from public.wappan_workspace")).rows[0];
   assert.deepEqual(saved.data,s);assert.equal(saved.revision,2);
@@ -176,5 +191,19 @@ test('隔離Postgresで確定訂正候補を通常のrevision付き保存・再�
   assert.deepEqual(history.map(x=>x.data),[before,s]);
   await assert.rejects(()=>db.query("select public.wappan_save(1,$1,'stale correction')",[s]),/CONFLICT/);
   assert.deepEqual((await db.query("select data,revision from public.wappan_workspace")).rows[0],saved);
+  for(const tamper of [
+   p=>delete p.rounds[0].confirmedCorrections,
+   p=>p.rounds[0].confirmedCorrections[0].reason='改変',
+   p=>p.rounds[0].priceCorrections[0].reason='改変',
+   p=>p.rounds.splice(0,1),
+  ]){
+   const corrupted=structuredClone(s);tamper(corrupted);
+   await assert.rejects(()=>db.query("select public.wappan_save(2,$1,'history tamper')",[corrupted]),/Confirmed correction|Invalid/);
+   assert.deepEqual((await db.query("select data,revision from public.wappan_workspace")).rows[0],saved);
+  }
+  // Normal later saves remain possible without editing the immutable audit.
+  const later=structuredClone(s);later.rounds[0].note='後日の確認';
+  assert.equal((await db.query("select public.wappan_save(2,$1,'normal save') rev",[later])).rows[0].rev,3);
+  assert.deepEqual((await db.query("select data from public.wappan_workspace")).rows[0].data,later);
  }finally{await db.close();}
 });
