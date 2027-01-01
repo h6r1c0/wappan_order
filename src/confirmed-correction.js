@@ -1,3 +1,8 @@
+import {deliveryTotals} from './commerce.js';
+import {currentSheetGroupPricePlan} from './master-identity.js';
+import {linkProcurementGroup,procurementGroup} from './procurement-groups.js';
+import {samePack} from './line-import.js';
+import {knownDistinctProducts} from './product-names.js';
 // Read-only gate for a future, explicitly approved correction after order
 // confirmation. This does not enable normal editing, or allow any save.
 // Keep even voided downstream records as evidence of a completed operation.
@@ -37,11 +42,57 @@ export function confirmedCorrectionEligibility(state,roundId){
     any(['otherSales'],x=>roundRef(x)||(x.date===r.date&&x.test===r.test)||x.allocations?.some(roundRef))||
     any(['externalAllocationBatches','salesPasteBatches']))
     blockers.push('販売・振り分けの記録があります');
-  if(any(['billingReviews','collectionEntries','receivableItems','collectionReconciliations','collectionCredits','collectionCorrections','receivableCorrections'],
+  if(any(['billingReviews','collectionEntries','receivableItems','collectionReconciliations','collectionCredits','collectionCorrections','receivableCorrections','collectionCases'],
       x=>roundRef(x)||claimRef(x.itemId)||claimRef(x.appliedTo)||claimRef(x.targetId))||
     any(['collectionAllocations'],x=>roundRef(x)||x.parts?.some(p=>claimRef(p.itemId))))
     blockers.push('請求・受取・未収・預かり・充当・訂正の記録があります');
   if(any(['supplierPlans','supplierPayments','supplierLegacyPaid','externalCashReceipts','adjustments']))
     blockers.push('仕入代金・現金受渡しの予定または履歴があります');
   return {allowed:blockers.length===0,blockers};
+}
+
+// Read-only preview for the narrow, pre-delivery two-ID correction. Reuse
+// existing input-stage calculation on a private clone only; never return the
+// clone, expose a state transition, or loosen the normal edit/save gates.
+export function previewConfirmedGroupCorrection(state,roundId,{oldId,primaryId,name,evidence,priceCorrection=null}){
+  const gate=confirmedCorrectionEligibility(state,roundId);
+  if(!gate.allowed)throw Error(gate.blockers.join('、'));
+  const original=state.rounds.find(r=>r.id===roundId);
+  const old=original.products.find(p=>p.id===oldId),primary=original.products.find(p=>p.id===primaryId);
+  // Older round snapshots omit the supplier sourceName. Use the retained
+  // same-ID source only when the snapshot label/category still match exactly.
+  const withSource=p=>{
+    const m=state.products.find(x=>x.id===p?.id&&x.name===p.name&&x.category===p.category);
+    return p&&!p.sourceName&&m?.sourceName?{...p,sourceName:m.sourceName}:p;
+  };
+  const oldEvidence=withSource(old),primaryEvidence=withSource(primary);
+  if(!old||!primary||oldId===primaryId||old.category!==primary.category||
+    !String(name||'').trim()||!String(evidence||'').trim()||
+    knownDistinctProducts(old,primary)||
+    !samePack(oldEvidence.sourceName||oldEvidence.name,primaryEvidence)||!samePack(primaryEvidence.sourceName||primaryEvidence.name,oldEvidence))
+    throw Error('確認済みの同一商品・販売単位・根拠を指定してください');
+  const prior=procurementGroup(original,oldId)||procurementGroup(original,primaryId);
+  if(prior&&(prior.primaryId!==primaryId||prior.memberIds.length!==2||!prior.memberIds.includes(oldId)))
+    throw Error('既存の発注グループと競合しています');
+  const draft=structuredClone(state),r=draft.rounds.find(x=>x.id===roundId);
+  // This isolated calculation is not the persisted round or a save payload.
+  r.status='入力中';r.planned=null;delete r.shortageConfirmation;delete r.shortageReviewComplete;
+  if(!prior)linkProcurementGroup(draft,roundId,{name:String(name).trim(),evidence:String(evidence).trim(),primaryId,memberIds:[oldId,primaryId]});
+  const before=deliveryTotals(state,original),after=deliveryTotals(draft,r);
+  const ids=new Set([oldId,primaryId]);
+  const quantities=rows=>Object.fromEntries(['personal','sales','snack','qty','onsite','external','event'].map(k=>[k,rows.reduce((n,x)=>n+x[k],0)]));
+  const beforeTarget=before.filter(x=>ids.has(x.id)),afterTarget=after.filter(x=>ids.has(x.id));
+  if(!beforeTarget.length||afterTarget.length!==1||afterTarget[0].id!==primaryId||
+    !identical(quantities(beforeTarget),quantities(afterTarget))||
+    !identical(before.filter(x=>!ids.has(x.id)),after.filter(x=>!ids.has(x.id))))
+    throw Error('発注数量・注文区分を再照合してください');
+  const plan=priceCorrection?currentSheetGroupPricePlan(draft,roundId,{...priceCorrection,oldId,primaryId}):null;
+  const buyers=Object.entries(original.orders).flatMap(([buyerId,o])=>[oldId,primaryId].filter(id=>o.quantities[id]>0).map(productId=>{
+    const p=original.products.find(x=>x.id===productId),quantity=o.quantities[productId];
+    const afterPrice=plan&&productId===oldId?plan.after:p.price;
+    return {buyerId,name:o.name,productId,quantity,beforePrice:p.price,afterPrice,
+      delta:afterPrice==null||p.price==null?null:quantity*(afterPrice-p.price),cost:p.cost};
+  }));
+  return {roundId,status:original.status,group:{primaryId,memberIds:[oldId,primaryId],alreadyLinked:!!prior},before:beforeTarget,after:afterTarget,
+    quantities:quantities(afterTarget),buyers,price:plan};
 }
