@@ -37,7 +37,7 @@ test('集金一覧は通常の12人を少ないスクロールで探せ、受取
  await expect(page.locator('[data-buyer="buyer-0"] button:has-text("全額受取")')).toHaveCount(0);
 });
 
-test('4工程は閉じたとき落ち着いた灰色、開いた工程だけ原本PNGの筆跡で点灯する',async({page,context})=>{
+test('4工程は閉じたとき落ち着いた灰色、開いた工程だけ状態色の単色で点灯する',async({page,context})=>{
  const s=initialState(),r=newRound(s,'2026-10-16',true);s.rounds.push(r);
  const shared={state:s,revision:0};await backend(context,shared);await login(page);
  await page.locator('.round-list-item').click();
@@ -47,8 +47,9 @@ test('4工程は閉じたとき落ち着いた灰色、開いた工程だけ原�
    expect(closed.color).toBe('rgb(96, 107, 102)');expect(closed.image).toBe('none');
   for(let n=1;n<=4;n++){
    await page.locator(`.stage-${n} > .stage-trigger`).click();
-   const style=await page.locator(`.stage-${n} > .stage-trigger`).evaluate(el=>({image:getComputedStyle(el).backgroundImage,color:getComputedStyle(el).color}));
-   expect(style.image).toContain(`${['green','blue','orange','red'][n-1]}-light`);
+   const style=await page.locator(`.stage-${n} > .stage-trigger`).evaluate(el=>({image:getComputedStyle(el).backgroundImage,color:getComputedStyle(el).color,fill:getComputedStyle(el).backgroundColor}));
+   expect(style.image).toBe('none');
+   expect(style.fill).toBe(['rgb(236, 246, 239)','rgb(237, 244, 251)','rgb(255, 243, 230)','rgb(255, 240, 240)'][n-1]);
     expect(style.color).not.toBe(closed.color);
     await page.locator(`.stage-${n} > .stage-trigger`).click();
   }
@@ -58,15 +59,15 @@ test('4工程は閉じたとき落ち着いた灰色、開いた工程だけ原�
  expect(shared.revision).toBe(0);
 });
 
-test('注文回の濃い左筆跡と丸い状態、発注・貼り付けの密度を幅ごとに保つ',async({page,context})=>{
+test('注文回の濃い左線と丸い状態、発注・貼り付けの密度を幅ごとに保つ',async({page,context})=>{
  const s=initialState(),r=newRound(s,'2026-10-16',true);s.rounds.push(r);
  r.orders.hori={name:'堀',quantities:{brown:1}};
  const shared={state:s,revision:0};await backend(context,shared);await login(page);
  for(const width of [320,375,430,1280]){
   await page.setViewportSize({width,height:812});
   const round=page.locator('.round-list-item').first();
-  const pencil=await round.evaluate(el=>({image:getComputedStyle(el,'::before').backgroundImage,width:parseFloat(getComputedStyle(el,'::before').width),radius:getComputedStyle(el.querySelector('.tag')).borderRadius}));
-  expect(pencil.image).toContain('green-deep');expect(pencil.width).toBeGreaterThanOrEqual(6);expect(pencil.radius).toBe('999px');
+  const pencil=await round.evaluate(el=>({image:getComputedStyle(el,'::before').backgroundImage,fill:getComputedStyle(el,'::before').backgroundColor,width:parseFloat(getComputedStyle(el,'::before').width),radius:getComputedStyle(el.querySelector('.tag')).borderRadius}));
+  expect(pencil.image).toBe('none');expect(pencil.fill).toBe('rgb(38, 112, 74)');expect(pencil.width).toBeGreaterThanOrEqual(6);expect(pencil.radius).toBe('999px');
   await round.click();await page.locator('.stage-1 > .stage-trigger').click();
   const placement=await page.evaluate(()=>{const paste=document.querySelector('.batch-import-entry'),purpose=document.querySelector('.stage-1 .purpose-grid');return {paste:paste.getBoundingClientRect().top,purpose:purpose.getBoundingClientRect().top,precedes:!!(paste.compareDocumentPosition(purpose)&Node.DOCUMENT_POSITION_FOLLOWING)};});
   expect(placement.precedes).toBe(true);expect(placement.paste).toBeLessThan(placement.purpose);

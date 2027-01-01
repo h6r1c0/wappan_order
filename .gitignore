@@ -9,3 +9,5 @@ test-results/
 supabase/.temp/
 !.env.production
 .reconciliation-*
+
+design-review/
