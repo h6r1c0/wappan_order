@@ -1,0 +1,32 @@
+{
+  "source": "2027-01-01 本人の継続指示 2,4 および既存要件の継続",
+  "purpose": "実績・購入者設定・商品同一性の履歴照合、通常取扱保護、段階別訂正および季節注文票の安全な設計。既存公開の進行を妨げない。",
+  "targets": [
+    {
+      "id": "WAP-0110",
+      "ledgerRef": "WAP-0110",
+      "ledgerDigest": "8aab25ee5221fa41ec38d3d67d99afa1e1d92a417ca8bda8df69018071ab3a4e"
+    },
+    {
+      "id": "WAP-0127",
+      "ledgerRef": "WAP-0127",
+      "ledgerDigest": "c12d75aaf29b88a69df4046875ba28ca3f6d15b58f30e5389a6e77bd5542dfec"
+    },
+    {
+      "id": "WAP-0128",
+      "ledgerRef": "WAP-0128",
+      "ledgerDigest": "eb26e9c3a6fa36ca8cec6554ecae11b3dd639f6584ae84243f4c1783a66bea3d"
+    },
+    {
+      "id": "WAP-0129",
+      "ledgerRef": "WAP-0129",
+      "ledgerDigest": "7e4c8c032d4f9fab9353aeae9383c0dbc7192f7d23eef460b9f2d44b24e72f11"
+    },
+    {
+      "id": "WAP-0133",
+      "ledgerRef": "WAP-0133",
+      "ledgerDigest": "624cf6f33a0d27e502633af796bf81200fa11af3a357ffb71ccba7c07bf7e17a"
+    }
+  ],
+  "deferred": []
+}
