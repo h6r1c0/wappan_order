@@ -1007,7 +1007,7 @@ header small {
   letter-spacing: .08em;
 }
 .delivery-heading {
-  background: linear-gradient(100deg, #fff0cc, #fff9ec);
+  background: #fff9ec;
   border-left: 6px solid #dc843d;
   border-radius: 16px;
   padding: 14px 16px;
@@ -1086,7 +1086,7 @@ header small {
 }
 .sale-action-section {
   border-color: #b8d4bd;
-  background: linear-gradient(180deg, #f7fcf6, #fffefa);
+  background: #f7fcf6;
 }
 .history-section {
   background: #fffaf1;
@@ -1333,7 +1333,7 @@ header small {
   .task-icon { width: 23px; height: 23px; flex: none; }
   .work-tabs .task-icon { width: 20px; height: 20px; }
   .delivery-heading {
-    background: linear-gradient(105deg, #fff2de, #fff9ed 65%, #f1f8ef);
+    background: #fff9ed;
     border-left-color: #e99677;
   }
   .monthly-import-callout {
@@ -2445,8 +2445,8 @@ header small {
     background:#fff; color:#943a53; border:1px solid #bd7587; box-shadow:none;
     min-height:42px; min-width:76px; padding:5px 7px; font-size:.77rem; font-weight:650;
   }
-  .collection-overview .collection-pay:hover,
-  .stage-content .collection-overview .collection-pay:hover { background:#fff0f3; }
+  .collection-overview .collection-pay:hover:not(:disabled),
+  .stage-content .collection-overview .collection-pay:hover:not(:disabled) { background:#fff0f3; }
   .collection-open:focus-visible,.collection-overview .collection-pay:focus-visible { outline:2px solid #9b3c57; outline-offset:2px; }
   .collection-amount strong { color:#312d2e; }
   .billing-audit-done > summary,.collection-completed > summary { color:#8b3b54; }
@@ -2454,54 +2454,48 @@ header small {
   .settings-nav button[aria-selected='true'] { border-bottom-color:#286b49; color:#225940; }
 }
 
-/* Reference pencil strokes: the eight embedded PNGs from wappan_pencil_final_review.html.
-   Keep semantic state colours independent from the active work-stage palette. */
+/* Flat work surfaces (2027-01-01). Keep semantic state colours independent
+   from the stage palette; the login cover retains its original artwork. */
 @media screen {
   :root {
     --paper:#fdfdfb; --milk:#fff; --ink:#30443b; --line:#dfe4df;
     --work-accent:#246946; --work-tint:#ecf6ef;
-    --pencil-light:url('./assets/pencil/green-light.png');
-    --pencil-deep:url('./assets/pencil/green-deep.png');
     font-family:ui-rounded,"Hiragino Maru Gothic ProN","BIZ UDPGothic","Yu Gothic",Meiryo,system-ui,sans-serif;
   }
   body,main,header,header.login-header { background:#fdfdfb; }
-  .stage-1 { --work-accent:#246946; --work-tint:#ecf6ef; --pencil-light:url('./assets/pencil/green-light.png'); --pencil-deep:url('./assets/pencil/green-deep.png'); }
-  .stage-2 { --stage-color:#376a9a; --stage-surface:#edf4fb; --work-accent:#285f96; --work-tint:#edf4fb; --pencil-light:url('./assets/pencil/blue-light.png'); --pencil-deep:url('./assets/pencil/blue-deep.png'); }
-  .stage-3 { --work-accent:#965216; --work-tint:#fff3e6; --pencil-light:url('./assets/pencil/orange-light.png'); --pencil-deep:url('./assets/pencil/orange-deep.png'); }
-  .stage-4 { --work-accent:#a52f39; --work-tint:#fff0f0; --pencil-light:url('./assets/pencil/red-light.png'); --pencil-deep:url('./assets/pencil/red-deep.png'); }
+  .stage-1 { --work-accent:#246946; --work-tint:#ecf6ef; }
+  .stage-2 { --stage-color:#376a9a; --stage-surface:#edf4fb; --work-accent:#285f96; --work-tint:#edf4fb; }
+  .stage-3 { --work-accent:#965216; --work-tint:#fff3e6; }
+  .stage-4 { --work-accent:#a52f39; --work-tint:#fff0f0; }
   .stage:not(.active) > .stage-trigger,
   .stage:not(.active) .stage-number { color:#606b66; }
   .stage.active > .stage-trigger {
-    background-color:var(--work-tint); background-image:var(--pencil-light);
-    background-size:100% 100%; background-repeat:no-repeat;
+    background:var(--work-tint);
     color:var(--work-accent); border-left-color:var(--work-accent);
   }
   .button:not(.secondary):not(.danger),
   .stage-content .button:not(.secondary):not(.danger),
   .stage-content .sticky-action .button:not(.secondary):not(.danger),
   .stage-content .invoice-input-row .button:not(.secondary):not(.danger) {
-    background-color:var(--work-accent); background-image:var(--pencil-deep);
-    background-size:100% 100%; background-repeat:no-repeat;
+    background:var(--work-accent);
     border-color:transparent; color:#fff; box-shadow:none;
   }
   .button.secondary { background:#fff; border-color:#cbd7ce; color:var(--work-accent); box-shadow:none; }
   .button:disabled { background-image:none!important; }
   .stage-content .collection-overview .collection-pay:not(.secondary):not(.danger),
   .collection-overview .collection-pay:not(.secondary):not(.danger) {
-    background-color:#a52f39; background-image:url('./assets/pencil/red-deep.png');
-    background-size:100% 100%; background-repeat:no-repeat;
+    background:#a52f39;
     color:#fff; border-color:transparent; min-height:42px; min-width:76px;
     padding:5px 7px; font-size:.77rem; font-weight:700;
   }
-  .stage-content .collection-overview .collection-pay:hover,
-  .collection-overview .collection-pay:hover { filter:brightness(.94); }
+  .stage-content .collection-overview .collection-pay:hover:not(:disabled),
+  .collection-overview .collection-pay:hover:not(:disabled) { filter:brightness(.94); }
   .stage-content .tabs.work-tabs .button:not(.secondary),
   .stage-content .category-tabs .button:not(.secondary),
   .stage-content .sales-mode-grid .button:not(.secondary),
   .stage-content .choice-grid .button:not(.secondary),
   .stage-content .segmented .selected {
-    background-color:var(--work-tint); background-image:var(--pencil-light);
-    background-size:100% 100%; color:var(--work-accent);
+    background:var(--work-tint); color:var(--work-accent);
     border-color:transparent;
   }
   .purpose-grid .purpose {
@@ -2512,15 +2506,14 @@ header small {
     border-color:transparent; box-shadow:none;
   }
   .stage-content .purpose.selected {
-    background-color:var(--work-tint); background-image:var(--pencil-light);
-    background-size:100% 100%; color:var(--work-accent);
+    background:var(--work-tint); color:var(--work-accent);
   }
   .purpose-grid .purpose { justify-content:center; }
   .purpose-grid .purpose span { font-weight:650; }
   .tag { background:#f2f5f1; color:#415b4b; border:1px solid #e2e9e2; border-radius:5px; }
   .round-list-item.status-納品済み .tag { background:#fff4e5; color:#75461c; border-color:#f1dfc7; }
   .round-list-item.status-精算済み .tag { background:#ecf7ef; color:#255b3d; border-color:#d5eadb; }
-  .stage-content .after-work[open] > summary { background-color:var(--work-tint); background-image:var(--pencil-light); background-size:100% 100%; }
+  .stage-content .after-work[open] > summary { background:var(--work-tint); }
   .profit-issues { margin-top:8px; border-top:1px solid var(--line); padding-top:8px; }
   .profit-issues p { margin:3px 0; font-size:.82rem; }
   .tag.tag-入力中, .round-list-item .tag.tag-入力中,
@@ -2532,33 +2525,33 @@ header small {
     padding:2px 7px; min-width:0; font-weight:700; cursor:inherit;
   }
   .tag.tag-入力中, .round-list-item .tag.tag-入力中 { background-color:#f3f5f2; color:#3e5550; }
-  .tag.tag-注文確定, .round-list-item .tag.tag-注文確定 { background-color:#ecf3f9; background-image:url('./assets/pencil/blue-light.png'); color:#265779; }
-  .tag.tag-納品済み, .round-list-item .tag.tag-納品済み { background-color:#fff5ea; background-image:url('./assets/pencil/orange-light.png'); color:#75441a; }
-  .tag.tag-精算済み, .round-list-item .tag.tag-精算済み { background-color:#eef6ef; background-image:url('./assets/pencil/green-light.png'); color:#285b3b; }
-  .tag.tag-テスト, .round-list-item .tag.tag-テスト { background-color:#f2f5f8; background-image:url('./assets/pencil/blue-light.png'); color:#355a74; }
+  .tag.tag-注文確定, .round-list-item .tag.tag-注文確定 { background-color:#ecf3f9;  color:#265779; }
+  .tag.tag-納品済み, .round-list-item .tag.tag-納品済み { background-color:#fff5ea;  color:#75441a; }
+  .tag.tag-精算済み, .round-list-item .tag.tag-精算済み { background-color:#eef6ef;  color:#285b3b; }
+  .tag.tag-テスト, .round-list-item .tag.tag-テスト { background-color:#f2f5f8;  color:#355a74; }
   .round-activity { border-top:1px solid var(--line); margin:4px 0 8px; padding:5px 0; font-size:.83rem; }
   .round-activity summary { cursor:pointer; color:#516356; padding:4px 2px; }
   .round-activity-row { padding:6px 3px; border-top:1px solid #e9ede9; }
   .round-activity-row small { display:block; color:#52615a; overflow-wrap:anywhere; }
   .report-mode { display:flex; gap:4px; margin:8px 0; }
   .report-mode button { min-height:42px; padding:6px 12px; background:transparent; border:0; border-bottom:2px solid transparent; color:#4c5b53; font:inherit; cursor:pointer; }
-  .report-mode button.selected { color:#246946; border-bottom-color:#246946; background:url('./assets/pencil/green-light.png') center/100% 100% no-repeat; font-weight:700; }
+  .report-mode button.selected { color:#246946; border-bottom-color:#246946; background:var(--work-tint); font-weight:700; }
   .report-test-note { color:#385774; font-size:.82rem; margin:4px 0 8px; }
   .report-test-mark { color:#365b79; font-size:.75rem; font-weight:700; }
 }
 
-/* Order progress uses the same pencil marks as its work stages; labels are not controls. */
-.tag.tag-入力中,.round-list-item .tag.tag-入力中 {background:#edf6ee url('./assets/pencil/green-light.png') center/100% 100% no-repeat;color:#255b3b;border:0;}
-.tag.tag-注文確定,.round-list-item .tag.tag-注文確定 {background:#edf5fb url('./assets/pencil/blue-light.png') center/100% 100% no-repeat;color:#265779;border:0;}
-.tag.tag-納品済み,.round-list-item .tag.tag-納品済み {background:#fff4e6 url('./assets/pencil/orange-light.png') center/100% 100% no-repeat;color:#75441a;border:0;}
-.tag.tag-集金中,.round-list-item .tag.tag-集金中 {background:#fff0ee url('./assets/pencil/red-light.png') center/100% 100% no-repeat;color:#a6383f;border:0;}
+/* Order progress uses matching solid state colors; labels are not controls. */
+.tag.tag-入力中,.round-list-item .tag.tag-入力中 {background:#edf6ee;color:#255b3b;border:0;}
+.tag.tag-注文確定,.round-list-item .tag.tag-注文確定 {background:#edf5fb;color:#265779;border:0;}
+.tag.tag-納品済み,.round-list-item .tag.tag-納品済み {background:#fff4e6;color:#75441a;border:0;}
+.tag.tag-集金中,.round-list-item .tag.tag-集金中 {background:#fff0ee;color:#a6383f;border:0;}
 .tag.tag-完了,.round-list-item .tag.tag-完了 {background:#f0f1ef;color:#47504b;border:0;}
 .tag.tag-テスト,.round-list-item .tag.tag-テスト,.tag.tag-繰越,.round-list-item .tag.tag-繰越 {
   position:relative;isolation:isolate;display:inline-block;background:transparent;border:0;border-radius:0;color:#543873;padding:2px 7px;font-weight:700;cursor:inherit;
 }
-.tag.tag-テスト::before,.tag.tag-繰越::before {content:"";position:absolute;inset:0;z-index:-1;background:url('./assets/pencil/blue-light.png') center/100% 100% no-repeat;filter:hue-rotate(66deg) saturate(1.1);}
+.tag.tag-テスト::before,.tag.tag-繰越::before {content:"";position:absolute;inset:0;z-index:-1;background:#f3ecfa;}
 .tag.tag-繰越,.round-list-item .tag.tag-繰越 {color:#4c3218;}
-.tag.tag-繰越::before {background-color:#ffe137;background-image:url('./assets/pencil/orange-light.png');background-blend-mode:multiply;filter:saturate(1.15);}
+.tag.tag-繰越::before {background-color:#ffe137;}
 .round-list-item.status-入力中 {border-left-color:#459969;}
 .round-list-item.status-注文確定 {border-left-color:#477fa8;}
 .round-list-item.status-納品済み {border-left-color:#c8873d;}
@@ -2590,7 +2583,7 @@ header small {
 /* Keep the round's strong left mark: it conveys the same stage as the label. */
 .round-list-item .tag,.delivery-heading~p .tag {border-radius:999px;cursor:default;}
 .batch-import-fields .field {min-width:0;}
-.home-start .button {background:#edf6ee url('./assets/pencil/green-light.png') center/100% 100% no-repeat!important;color:#245a3b!important;border:0!important;box-shadow:none;}
+.home-start .button {background:#edf6ee!important;color:#245a3b!important;border:0!important;box-shadow:none;}
 .round-close-button,.stage-content .button:not(.secondary) {border-color:transparent;box-shadow:none;}
 .stage-content .purpose-grid .purpose,
 .stage-content .purpose-grid .purpose:nth-child(2),
@@ -2599,7 +2592,7 @@ header small {
   color:#35483b;padding:6px 4px;
 }
 .stage-content .purpose-grid .purpose.selected {
-  background:var(--pencil-light) center/100% 100% no-repeat;
+  background:var(--work-tint);
   color:var(--work-accent);font-weight:700;
 }
 .stage-content .purpose-grid .purpose:focus-visible {outline:2px solid var(--work-accent);outline-offset:2px;}
@@ -2613,26 +2606,26 @@ header small {
 @media(max-width:375px){.round-list-heading{align-items:flex-start}.round-list-heading button{margin-top:.15rem}}
 
 @media screen {
-  /* WAP-0002: retain the approved deep stroke and extend it into a pencil L. */
-  .round-list-shell .round-list-item {position:relative;border-left:0;padding-left:16px;--round-accent:#26704a;--round-pencil:url('./assets/pencil/green-deep.png');}
-  .round-list-item::before {content:"";position:absolute;left:0;top:4px;bottom:0;width:7px;background:var(--round-accent) var(--round-pencil) center/100% 100% no-repeat;pointer-events:none;}
-  .round-list-item::after {content:"";position:absolute;left:0;right:8px;bottom:0;height:2.5px;background:var(--round-accent) var(--round-pencil) left center/100% 100% no-repeat;pointer-events:none;}
-  .round-list-shell .round-list-item.status-注文確定 {--round-accent:#285f96;--round-pencil:url('./assets/pencil/blue-deep.png');}
-  .round-list-shell .round-list-item.status-納品済み {--round-accent:#965216;--round-pencil:url('./assets/pencil/orange-deep.png');}
-  .round-list-shell .round-list-item.status-集金中 {--round-accent:#a52f39;--round-pencil:url('./assets/pencil/red-deep.png');}
+  /* WAP-0002: keep the status-colored L and its geometry. */
+  .round-list-shell .round-list-item {position:relative;border-left:0;padding-left:16px;--round-accent:#26704a;}
+  .round-list-item::before {content:"";position:absolute;left:0;top:4px;bottom:0;width:7px;background:var(--round-accent);pointer-events:none;}
+  .round-list-item::after {content:"";position:absolute;left:0;right:8px;bottom:0;height:2.5px;background:var(--round-accent);pointer-events:none;}
+  .round-list-shell .round-list-item.status-注文確定 {--round-accent:#285f96;}
+  .round-list-shell .round-list-item.status-納品済み {--round-accent:#965216;}
+  .round-list-shell .round-list-item.status-集金中 {--round-accent:#a52f39;}
   .round-list-shell .round-list-item.status-完了 {--round-accent:#717d75;}
   .round-list-item.status-完了::before,.round-list-item.status-完了::after {filter:grayscale(1);}
   .round-list-item .tag,.delivery-heading~p .tag,.tag {border-radius:999px!important;cursor:default;box-shadow:none;}
   /* WAP-0043: the L follows the outside of the stage surface, not its text inset. */
   .stage-trigger {position:relative;font-family:inherit;}
   .stage.active > .stage-trigger {border:0;padding-left:14px;box-shadow:none;}
-  .stage.active > .stage-trigger::before {content:"";position:absolute;left:0;top:0;bottom:0;width:6px;background:var(--pencil-deep) center/100% 100% no-repeat;pointer-events:none;}
-  .stage.active > .stage-trigger::after {content:"";position:absolute;left:0;right:0;bottom:0;height:2.5px;background:var(--pencil-deep) left center/100% 100% no-repeat;pointer-events:none;}
+  .stage.active > .stage-trigger::before {content:"";position:absolute;left:0;top:0;bottom:0;width:6px;background:var(--work-accent);pointer-events:none;}
+  .stage.active > .stage-trigger::after {content:"";position:absolute;left:0;right:0;bottom:0;height:2.5px;background:var(--work-accent);pointer-events:none;}
   .stage-trigger .stage-number {font-family:inherit;font-size:1em;font-weight:inherit;font-variant-numeric:tabular-nums;width:29px;}
   .stage-chevron,.chevron,.round-open {display:inline-block;font-family:ui-rounded,"Hiragino Maru Gothic ProN",system-ui,sans-serif;font-weight:700;transform:rotate(-5deg);}
   .button:not(.secondary):not(.danger),.home-start .button {border:0!important;box-shadow:none;}
   .text-action,.round-list-menu summary {text-decoration:none;position:relative;background:none;}
-  .text-action::after,.round-list-menu summary::after {content:"";position:absolute;left:2px;right:2px;bottom:6px;height:3px;background:url('./assets/pencil/green-light.png') left center/100% 100% no-repeat;clip-path:polygon(0 20%,100% 0,100% 18%,0 100%);mask-image:linear-gradient(to right,#000 0%,#000 35%,transparent 100%);pointer-events:none;opacity:.8;}
+  .text-action::after,.round-list-menu summary::after {content:"";position:absolute;left:2px;right:2px;bottom:6px;height:2px;background:currentColor;pointer-events:none;opacity:.8;}
   .text-action:where(:hover,:focus-visible)::after,.round-list-menu summary:where(:hover,:focus-visible)::after {opacity:1;}
   .batch-import-entry,.round-pending-entry {background:none;width:max-content;max-width:100%;}
   .shortage-unchecked {margin:2px 0 8px;font-size:.83rem;color:#80511e;}
@@ -2686,7 +2679,7 @@ header small {
   .product-buyer-assignment p {margin:5px 0;font-size:.85rem;}
   .sales-mode-grid.assignment-modes {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));align-items:stretch;gap:6px;margin:0 0 8px;}
   .assignment-mode {min-width:0;min-height:44px;padding:6px 4px;font-size:.8rem;border:1px solid #d5ded6;border-radius:6px;color:var(--work-accent);background:#fff;font-family:inherit;font-weight:650;}
-  .assignment-mode.selected {background:var(--pencil-light) center/100% 100% no-repeat;border-color:var(--work-accent);}
+  .assignment-mode.selected {background:var(--work-tint);border-color:var(--work-accent);}
   .assignment-modes .text-action {min-height:44px;padding:6px 2px;font-size:.8rem;}
   .assignment-modes [aria-pressed="true"] {font-weight:700;}
   .assignment-mode:focus-visible {outline:2px solid var(--work-accent);outline-offset:2px;}
@@ -2732,9 +2725,6 @@ header small {
 .collection-quick-actions { display:flex; justify-content:flex-end; gap:3px; white-space:nowrap; }
 .collection-quick-actions .collection-pay { min-width:0; min-height:42px; padding:5px 4px; font-size:.66rem; }
 @media(min-width:375px){.collection-overview{grid-template-columns:minmax(0,1fr) 160px}.collection-open{grid-template-columns:105px minmax(0,1fr)}.collection-quick-actions .collection-pay{font-size:.72rem;padding:5px 6px}}
-.stage-content .collection-overview .collection-quick-actions .collection-pay.pay-past:not(.secondary):not(.danger) {background-color:#fce6ea;background-image:url('./assets/pencil/red-light.png');color:#713148;border-color:#d9a8b2;}
-.stage-content .collection-overview .collection-quick-actions .collection-pay.pay-current:not(.secondary):not(.danger) {background-color:#edb0bf;background-image:url('./assets/pencil/red-light.png');color:#552037;border-color:#b75c77;}
-.stage-content .collection-overview .collection-quick-actions .collection-pay.pay-full:not(.secondary):not(.danger) {background-color:#a44865;background-image:url('./assets/pencil/red-deep.png');color:white;border-color:#81334e;}
 .stage-content .collection-quick-actions .collection-pay:focus-visible {outline:2px solid #632639;outline-offset:2px;}
 .collection-totals { display:flex; flex-wrap:wrap; gap:7px; align-items:flex-start; }
 .collection-totals details { border:1px solid #e2e9df; border-radius:6px; padding:5px; flex:1 1 135px; min-width:0; }
@@ -2780,12 +2770,8 @@ header small {
   .sales-workspace .field,.sales-workspace .field input,.sales-workspace .field select {min-width:0;max-width:100%;}
 }
 
-/* Current work: preserve the tapered pencil stroke while matching its stage. */
+/* Work link accents follow their stage. */
 @media screen {
-  .stage-1,.stage-2 { --link-pencil:url('./assets/pencil/blue-light.png'); }
-  .stage-3 { --link-pencil:url('./assets/pencil/orange-light.png'); }
-  .stage-4 { --link-pencil:url('./assets/pencil/red-light.png'); }
-  .stage-content .text-action::after { background-image:var(--link-pencil); }
   .round-list-menu summary::after,.round-list-menu .text-action::after {opacity:.95;}
   .stage-content .purpose-next .text-action::after,.stage-content .purpose-grid .purpose::after {content:none;}
   .purpose-next .text-action.selected,.purpose-grid .purpose.selected {font-weight:700;}
@@ -2845,9 +2831,6 @@ header small {
 /* Work4: keep the expanded person's records inside one visible boundary. */
 @media screen {
   .collection-expanded { grid-column:1/-1; min-width:0; margin:0 0 8px; padding:9px; border:1px solid #dcb9c5; border-left:3px solid #a44865; border-radius:5px; background:#fff9fa; }
-  .stage-content .collection-overview .collection-quick-actions .collection-pay.pay-past:not(.secondary):not(.danger) { background-image:none; background-color:#fce6ea; color:#713148; }
-  .stage-content .collection-overview .collection-quick-actions .collection-pay.pay-current:not(.secondary):not(.danger) { background-image:none; background-color:#d8869d; color:#381122; }
-  .stage-content .collection-overview .collection-quick-actions .collection-pay.pay-full:not(.secondary):not(.danger) { background-image:none; background-color:#87364f; color:#fff; }
   .login form > .button:not(.login-reset) { background:transparent url('./assets/pencil/green-deep.png') center/100% 100% no-repeat!important; border:0!important; color:#fff; }
   .profit-card { padding:14px 10px; }
   .profit-card-value { font-size:1rem; }
@@ -2895,25 +2878,13 @@ header small {
   #root:has(> .login-header)::before { mask-image:none; }
   #root > header.login-header { padding-top:calc(var(--login-canvas-width) * .35); min-height:calc(135px + var(--login-canvas-width) * .35); }
   #root > header.login-header::before { content:none; }
-  .stage-content .collection-overview .collection-quick-actions .collection-pay.pay-full:not(.secondary):not(.danger),
-  .stage-content .collection-overview .collection-quick-actions .collection-pay.pay-current:not(.secondary):not(.danger),
-  .stage-content .collection-overview .collection-quick-actions .collection-pay.pay-past:not(.secondary):not(.danger) {
-    color:#fff; background-image:linear-gradient(rgba(162,0,103,.55),rgba(162,0,103,.55)),url('./assets/pencil/red-deep.png');
-    background-size:100% 100%,100% 100%; background-position:center; background-repeat:no-repeat; border:0; text-shadow:0 1px 1px #71304a;
-  }
-  .stage-content .collection-overview .collection-quick-actions .collection-pay.pay-current:not(.secondary):not(.danger) {
-    background-image:linear-gradient(rgba(158,0,103,.45),rgba(158,0,103,.45)),url('./assets/pencil/red-deep.png');
-  }
-  .stage-content .collection-overview .collection-quick-actions .collection-pay.pay-past:not(.secondary):not(.danger) {
-    background-image:linear-gradient(rgba(153,0,103,.35),rgba(153,0,103,.35)),url('./assets/pencil/red-deep.png');
-  }
   .snack-billing-preview:after { content:none; }
   .snack-scroll-hint { text-align:left; margin:10px 0 3px; }
   .snack-work-step { border-bottom:1px solid #dce8dd; padding:3px 0 7px; }
   .snack-work-step > summary { min-height:44px; display:flex; align-items:center; cursor:pointer; font-weight:650; color:#3c5c4c; }
   .snack-save-state { background:#f3f7ef; border-left:3px solid #67a278; padding:8px 10px; font-weight:600; }
   .snack-save-state small { display:block; font-weight:400; margin-top:3px; }
-  .snack-save-part.button { color:#fff; background:#547b61 url('./assets/pencil/green-deep.png') center/100% 100%; border:0; }
+  .snack-save-part.button { color:#fff; background:#547b61; border:0; }
   .snack-final-note { font-size:.85rem; color:#395344; }
   .snack-transfer-entry .qty { margin:0; }
   .snack-past-transfers { margin-top:10px; }
@@ -2973,7 +2944,7 @@ nav button.active:nth-child(4) {background:#f3ecfa;color:#724296;}
   .sale-resolution-summary strong {overflow-wrap:anywhere;}
   .round-stage-jump {position:sticky;top:0;z-index:9;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:3px;padding:5px 1px;background:#fffdf8ef;border-bottom:1px solid #eadfd0;backdrop-filter:blur(8px);}
   .round-stage-jump button {min-height:43px;border:0;border-radius:8px;background:transparent;color:#5e615b;font:inherit;font-size:clamp(.68rem,2.7vw,.83rem);font-weight:650;white-space:nowrap;cursor:pointer;}
-  .round-stage-jump button.selected {background:#fff0de url('./assets/pencil/orange-light.png') center/100% 100% no-repeat;color:#844514;}
+  .round-stage-jump button.selected {background:#fff0de;color:#844514;}
   .round-stage-jump button:focus-visible {outline:2px solid #965216;}
   .tag.tag-テスト::before,.tag.tag-繰越::before {border-radius:999px;}
   .tag.tag-繰越,.round-list-item .tag.tag-繰越 {border-radius:999px!important;}
@@ -2981,40 +2952,34 @@ nav button.active:nth-child(4) {background:#f3ecfa;color:#724296;}
 
 /* Main page palette sits above the existing work-stage palette. */
 @media screen {
-  main[data-page='集計'] {--work-accent:#285f96;--work-tint:#edf4fb;--link-pencil:url('./assets/pencil/blue-light.png');}
+  main[data-page='集計'] {--work-accent:#285f96;--work-tint:#edf4fb;}
   main[data-page='集計'] .report-mode button.selected,
-  main[data-page='集計'] .report-tabs .button:not(.secondary) {color:#245b90;border-color:#4278a7;background:#eaf3fd url('./assets/pencil/blue-light.png') center/100% 100% no-repeat;}
-  main[data-page='集計'] .hero {position:relative;border-left:0;padding-left:20px;background:#326f9f url('./assets/pencil/blue-deep.png') center/100% 100% no-repeat;color:#fff;}
-  main[data-page='集計'] .hero::before {content:'';position:absolute;left:0;top:0;bottom:0;width:5px;background:#285f96 url('./assets/pencil/blue-deep.png') center/100% 100% no-repeat;clip-path:polygon(0 0,100% 2%,88% 96%,15% 100%);}
+  main[data-page='集計'] .report-tabs .button:not(.secondary) {color:#245b90;border-color:#4278a7;background:#eaf3fd;}
+  main[data-page='集計'] .hero {position:relative;border-left:0;padding-left:20px;background:#326f9f;color:#fff;}
+  main[data-page='集計'] .hero::before {content:'';position:absolute;left:0;top:0;bottom:0;width:5px;background:#285f96;}
   main[data-page='集計'] .hero progress {accent-color:#a8d8f4;}
   main[data-page='集計'] .hero .text-action {color:#fff;}
   main[data-page='集計'] .summary {position:relative;background:#eff5fc;color:#21476b;border-left:0;padding-left:16px;}
-  main[data-page='集計'] .summary::before {content:'';position:absolute;left:5px;top:7px;bottom:7px;width:5px;background:#477da9 url('./assets/pencil/blue-deep.png') center/100% 100% no-repeat;clip-path:polygon(0 0,95% 2%,100% 96%,22% 100%);}
+  main[data-page='集計'] .summary::before {content:'';position:absolute;left:5px;top:7px;bottom:7px;width:5px;background:#477da9;}
   main[data-page='集計'] .report-totals .summary:first-child::before {background-color:#3774aa;}
   main[data-page='集計'] .report-totals .summary:last-child {background:#f2f7fc;}
-  main[data-page='集計'] .report-totals .summary:last-child::before {background-color:#80a6c8;background-image:url('./assets/pencil/blue-light.png');}
+  main[data-page='集計'] .report-totals .summary:last-child::before {background-color:#80a6c8;}
   main[data-page='集計'] .report-mode button.selected {position:relative;border-bottom-color:transparent;}
-  main[data-page='集計'] .report-mode button.selected::after {content:'';position:absolute;left:8px;right:8px;bottom:1px;height:4px;background:url('./assets/pencil/blue-deep.png') center/100% 100% no-repeat;clip-path:polygon(0 30%,100% 0,99% 38%,0 100%);}
+  main[data-page='集計'] .report-mode button.selected::after {content:'';position:absolute;left:8px;right:8px;bottom:1px;height:4px;background:currentColor;}
   main[data-page='集計'] .hero+.text-action,main[data-page='集計'] .text-action {color:#245b90;}
   main[data-page='集計'] .hero .text-action {color:#fff;}
   main[data-page='集計'] .origin-summary,main[data-page='集計'] .round-chart {border-color:#c8ddef;}
-  main[data-page='設定'] {--work-accent:#286b49;--work-tint:#ecf6ef;--link-pencil:url('./assets/pencil/green-light.png');}
-  main[data-page='設定'] .settings-nav button[aria-selected='true'] {color:#225940;border-bottom-color:#347951;background:#edf7ef url('./assets/pencil/green-light.png') center/100% 100% no-repeat;}
-  main[data-page='ヘルプ'] {--work-accent:#714494;--work-tint:#f4edfa;--link-pencil:url('./assets/pencil/blue-light.png');}
+  main[data-page='設定'] {--work-accent:#286b49;--work-tint:#ecf6ef;}
+  main[data-page='設定'] .settings-nav button[aria-selected='true'] {color:#225940;border-bottom-color:#347951;background:#edf7ef;}
+  main[data-page='ヘルプ'] {--work-accent:#714494;--work-tint:#f4edfa;}
   main[data-page='ヘルプ'] .usage-guide h1 {color:#633d85;}
   main[data-page='ヘルプ'] .usage-guide details[open],main[data-page='ヘルプ'] .usage-guide summary {border-color:#dfcbe9;color:#633d85;}
-  main[data-page='集計'] .text-action::after {background-image:url('./assets/pencil/blue-deep.png');}
-  main[data-page='集計'] .hero .text-action::after {background-image:url('./assets/pencil/blue-light.png');filter:brightness(1.65);mask-image:linear-gradient(to right,#000 0%,#000 70%,transparent 100%);opacity:1;}
-  main[data-page='設定'] .text-action::after {background-image:url('./assets/pencil/green-deep.png');}
-  main[data-page='ヘルプ'] .text-action::after {background-image:url('./assets/pencil/blue-deep.png');filter:hue-rotate(48deg);}
-  .round-list-menu summary::after,.round-list-menu .text-action::after {background-image:url('./assets/pencil/green-deep.png');opacity:.95;mask-image:linear-gradient(to right,#000 0%,#000 65%,transparent 100%);}
+  main[data-page='集計'] .hero .text-action::after {opacity:1;}
+  .round-list-menu summary::after,.round-list-menu .text-action::after {opacity:.95;}
   #root:has(> .login-header) .login-reset {position:relative;text-decoration:none!important;color:#46584b;}
   #root:has(> .login-header) .login-reset::after {content:'';position:absolute;left:7px;right:7px;bottom:4px;height:4px;background:url('./assets/pencil/green-deep.png') center/100% 100% no-repeat;clip-path:polygon(0 20%,100% 0,100% 35%,0 100%);}
-  nav[aria-label='主な業務'] button.active {background-image:var(--nav-pencil);background-size:100% 100%;background-repeat:no-repeat;}
-  nav[aria-label='主な業務'] button.active:nth-child(1) {--nav-pencil:url('./assets/pencil/orange-light.png');}
-  nav[aria-label='主な業務'] button.active:nth-child(2) {--nav-pencil:url('./assets/pencil/blue-light.png');}
-  nav[aria-label='主な業務'] button.active:nth-child(3) {--nav-pencil:url('./assets/pencil/green-light.png');}
-  nav[aria-label='主な業務'] button.active:nth-child(4) {--nav-pencil:url('./assets/pencil/blue-light.png');background-color:#f3ecfa;}
+  nav[aria-label='主な業務'] button.active {background-size:100% 100%;background-repeat:no-repeat;}
+  nav[aria-label='主な業務'] button.active:nth-child(4) {background-color:#f3ecfa;}
   .collection-state.is-paid,.collection-state.is-due {border-radius:999px;}
 }
 .cash-work-section{border:1px solid #e7d5c3;border-radius:13px;padding:.65rem .85rem;background:#fffaf4;margin:.65rem 0;color:#503d31}
@@ -3031,25 +2996,25 @@ nav button.active:nth-child(4) {background:#f3ecfa;color:#724296;}
 .collection-entry .collection-undo{margin:.35rem .4rem .65rem;padding:.4rem .65rem;border-radius:10px;background:#fff1ef;display:flex;align-items:center;justify-content:space-between;gap:.5rem;flex-wrap:wrap}
 .collection-credit{display:flex;align-items:center;flex-wrap:wrap;gap:.5rem}
 @media screen {
-  .stage-1 {--link-pencil:url('./assets/pencil/green-deep.png');--work-accent:#28734a;}
+  .stage-1 {--work-accent:#28734a;}
   .stage-1 .purpose-next .selected,.stage-1 .purpose-grid .purpose.selected,.stage-1 .purpose-grid .purpose.selected>span {color:#286c47;border-color:#286c47;}
   .stage-1 .purpose-next .selected::before,.stage-1 .purpose-grid .purpose.selected>span::before {color:#286c47;}
-  .round-stage-jump button:nth-child(1).selected {background:#ecf6ed url('./assets/pencil/green-light.png') center/100% 100% no-repeat;color:#286c47;}
-  .round-stage-jump button:nth-child(2).selected {background:#edf5fb url('./assets/pencil/blue-light.png') center/100% 100% no-repeat;color:#285e8d;}
-  .round-stage-jump button:nth-child(3).selected {background:#fff1df url('./assets/pencil/orange-light.png') center/100% 100% no-repeat;color:#87501e;}
-  .round-stage-jump button:nth-child(4).selected {background:#fff0ef url('./assets/pencil/red-light.png') center/100% 100% no-repeat;color:#9c3945;}
-  .text-action::after,.round-list-menu summary::after {height:5px;opacity:.95;clip-path:none;mask-image:url('./assets/crayon-underline.svg');mask-size:100% 100%;mask-repeat:no-repeat;}
-  .round-list-menu .text-action::after,.round-list-menu summary::after {clip-path:none;mask-image:url('./assets/crayon-underline.svg');mask-size:100% 100%;mask-repeat:no-repeat;}
+  .round-stage-jump button:nth-child(1).selected {background:#ecf6ed;color:#286c47;}
+  .round-stage-jump button:nth-child(2).selected {background:#edf5fb;color:#285e8d;}
+  .round-stage-jump button:nth-child(3).selected {background:#fff1df;color:#87501e;}
+  .round-stage-jump button:nth-child(4).selected {background:#fff0ef;color:#9c3945;}
+  .text-action::after,.round-list-menu summary::after {height:2px;opacity:.95;clip-path:none;}
+  .round-list-menu .text-action::after,.round-list-menu summary::after {clip-path:none;}
   #root:has(> .login-header) .login-reset::after {height:5px;clip-path:none;mask-image:url('./assets/crayon-underline.svg');mask-size:100% 100%;mask-repeat:no-repeat;}
   main[data-page='集計'] .hero progress {appearance:none;-webkit-appearance:none;height:12px;border-radius:999px;background:#d7e5ed;border:1px solid #b8d0de;overflow:hidden;}
   main[data-page='集計'] .hero progress::-webkit-progress-bar {background:#d7e5ed;}
   main[data-page='集計'] .hero progress::-webkit-progress-value {background:#65c7f2;border-radius:999px;}
   main[data-page='集計'] .hero progress::-moz-progress-bar {background:#65c7f2;border-radius:999px;}
 }
-/* Shared approved crayon texture; keep link text width and stage colors. */
+/* Login underline keeps its original width and texture. */
 #root:has(> .login-header) .login-reset::after {left:0;right:0;width:100%;}
 .report-mode button.selected {text-decoration:none;position:relative;}
-main[data-page='集計'] .report-mode button.selected::after {content:'';position:absolute;left:8px;right:8px;bottom:0;height:5px;clip-path:none;background:currentColor;mask:url('./assets/crayon-underline.svg') 0 0/100% 100% no-repeat;}
+main[data-page='集計'] .report-mode button.selected::after {content:'';position:absolute;left:8px;right:8px;bottom:0;height:2px;clip-path:none;background:currentColor;}
 main[data-page='集計'] .hero progress {accent-color:#f4c84b;}
 main[data-page='集計'] .hero progress::-webkit-progress-value {background:#f4c84b;}
 main[data-page='集計'] .hero progress::-moz-progress-bar {background:#f4c84b;}
@@ -3072,22 +3037,21 @@ main[data-page='集計'] .hero progress::-moz-progress-bar {background:#f4c84b;}
 main[data-page='集計'] .hero progress {background:#385c70;border-color:#385c70;}
 main[data-page='集計'] .hero progress::-webkit-progress-bar {background:#385c70;}
 
-/* The same wax edge used by link underlines also shapes the existing L. */
+/* Keep the existing L and selection underline as solid accents. */
 @media screen {
-  .stage.active > .stage-trigger::before {width:10px;left:0;clip-path:none;mask:url('./assets/crayon-vertical.svg') center/100% 100% no-repeat;}
-  .stage.active > .stage-trigger::after {height:7px;bottom:0;clip-path:none;mask:url('./assets/crayon-underline.svg') center/100% 100% no-repeat;}
-  main[data-page='集計'] .summary::before {width:10px;left:2px;clip-path:none;mask:url('./assets/crayon-vertical.svg') center/100% 100% no-repeat;}
+  .stage.active > .stage-trigger::before {width:7px;left:0;clip-path:none;}
+  .stage.active > .stage-trigger::after {height:2.5px;bottom:0;clip-path:none;}
+  main[data-page='集計'] .summary::before {width:5px;left:2px;clip-path:none;}
   main[data-page='集計'] .hero {border:0;box-shadow:none;}
-  main[data-page='集計'] .hero::before {width:10px;left:-2px;clip-path:none;mask:url('./assets/crayon-vertical.svg') center/100% 100% no-repeat;}
-  main[data-page='集計'] .hero::after {content:'';position:absolute;left:0;right:0;bottom:-2px;height:7px;background:#285f96 url('./assets/pencil/blue-deep.png') center/100% 100% no-repeat;mask:url('./assets/crayon-underline.svg') center/100% 100% no-repeat;pointer-events:none;}
-  main[data-page='集計'] .hero .text-action::after {mask-image:url('./assets/crayon-underline.svg');mask-size:100% 100%;mask-repeat:no-repeat;filter:none;background-image:url('./assets/pencil/blue-light.png');}
+  main[data-page='集計'] .hero::before {width:5px;left:-2px;clip-path:none;}
+  main[data-page='集計'] .hero::after {content:'';position:absolute;left:0;right:0;bottom:-2px;height:2.5px;background:#285f96;pointer-events:none;}
 
   .stage-content .purpose-grid .purpose.selected,
-  .stage-content .purpose-next .text-action.selected {position:relative;background:#ecf6ed url('./assets/pencil/green-light.png') center/100% 100% no-repeat;color:#286c47;border:1px solid #8cb69a;border-radius:8px;font-weight:750;}
+  .stage-content .purpose-next .text-action.selected {position:relative;background:#ecf6ed;color:#286c47;border:1px solid #8cb69a;border-radius:8px;font-weight:750;}
   .stage-content .purpose-grid .purpose.selected>span {color:inherit;background:transparent;}
   .purpose-next .text-action.selected::before,.purpose-grid .purpose.selected>span::before {content:none;}
   .stage-content .purpose-grid .purpose.selected::after,
-  .stage-content .purpose-next .text-action.selected::after {content:'';position:absolute;left:12px;right:12px;bottom:2px;height:6px;background:#286c47 url('./assets/pencil/green-deep.png') center/100% 100% no-repeat;clip-path:none;mask:url('./assets/crayon-underline.svg') center/100% 100% no-repeat;pointer-events:none;opacity:1;}
+  .stage-content .purpose-next .text-action.selected::after {content:'';position:absolute;left:12px;right:12px;bottom:2px;height:2px;background:#286c47;clip-path:none;pointer-events:none;opacity:1;}
   .stage-content .purpose-next .text-action {min-height:44px;border:1px solid transparent;border-radius:8px;}
   .stage-content .purpose-grid .purpose {min-height:48px;}
   .round-chart-detail {background:#f1f6fa;border-radius:8px;padding:8px;line-height:1.55;}
@@ -3112,11 +3076,11 @@ main[data-page='集計'] .hero progress::-webkit-progress-bar {background:#385c7
 .supplier-sent{padding:8px 0;border-top:1px solid #ddd}.supplier-sent small{display:block}
 .envelope-staff-compact{margin:0 0 5px}
 @media(max-width:375px){.supplier-setting-days,.supplier-exception{grid-template-columns:1fr}}
-/* Reuse the established crayon stroke for compact selection indexes. */
+/* Solid selection underline for compact selection indexes. */
 .buyer-index button.selected,
 .settings-nav button[aria-selected='true'] { position:relative; border-bottom-color:transparent; }
 .buyer-index button.selected::after,
-.settings-nav button[aria-selected='true']::after { content:'';position:absolute;left:3px;right:3px;bottom:1px;height:5px;background:#286c47 url('./assets/pencil/green-deep.png') center/100% 100% no-repeat;mask:url('./assets/crayon-underline.svg') center/100% 100% no-repeat;pointer-events:none; }
+.settings-nav button[aria-selected='true']::after { content:'';position:absolute;left:3px;right:3px;bottom:1px;height:2px;background:#286c47;pointer-events:none; }
 
 /* Order review edits the selected source order, not an unlabelled supplier adjustment. */
 .review-quantity-editor {display:grid;gap:8px;min-width:0;width:100%;padding:8px 0;}
@@ -3142,3 +3106,19 @@ main[data-page='集計'] .hero progress::-webkit-progress-bar {background:#385c7
 .sales-paste-edit{display:grid;gap:5px;padding:8px 0}
 .sales-paste-edit select,.sales-paste-edit input[type=number]{width:100%;min-width:0}
 .sales-paste-problem{margin:8px 0}
+
+/* WAP-0134: vivid red, in descending strength: all / past / current.
+   Keep the existing labels, sizes and action handlers. The palest active
+   action has a visible red outline, unlike the disabled (opacity) state. */
+@media screen {
+  .stage-content .collection-overview .collection-quick-actions .collection-pay.pay-full:not(.secondary):not(.danger) {
+    background:#E60012; color:#FFFFFF; text-shadow:none;
+  }
+  .stage-content .collection-overview .collection-quick-actions .collection-pay.pay-past:not(.secondary):not(.danger) {
+    background:#FF8089; color:#650009; text-shadow:none; box-shadow:inset 0 0 0 1px #C00010;
+  }
+  .stage-content .collection-overview .collection-quick-actions .collection-pay.pay-current:not(.secondary):not(.danger) {
+    background:#FFE0E3; color:#C00010; text-shadow:none; box-shadow:inset 0 0 0 1px #C00010;
+  }
+  .stage-content .collection-quick-actions .collection-pay:focus-visible {outline-color:#C00010;}
+}

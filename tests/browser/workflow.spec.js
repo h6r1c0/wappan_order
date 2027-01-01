@@ -812,12 +812,11 @@ test('購入者の読みは表示名を変えず五十音索引と検索に使�
     const selected=page.locator('.buyer-index button.selected');
     await expect(selected).toHaveText('あ');
     await selected.scrollIntoViewIfNeeded();
-    const decoration=await selected.evaluate(el=>({mask:getComputedStyle(el,'::after').maskImage,texture:getComputedStyle(el,'::after').backgroundImage}));
-    // Vite inlines the SVG as a data URL; compare it with the established wax edge.
-    const existingMask=await page.locator('.stage.active > .stage-trigger').evaluate(el=>getComputedStyle(el,'::after').maskImage);
-    expect(decoration.mask).not.toBe('none');
-    expect(decoration.mask).toBe(existingMask);
-    expect(decoration.texture).toContain('green-deep.png');
+    const decoration=await selected.evaluate(el=>({mask:getComputedStyle(el,'::after').maskImage,texture:getComputedStyle(el,'::after').backgroundImage,fill:getComputedStyle(el,'::after').backgroundColor}));
+    // The approved 2027-01-01 style keeps a solid, visible selection underline.
+    expect(decoration.mask).toBe('none');
+    expect(decoration.texture).toBe('none');
+    expect(decoration.fill).toBe('rgb(40, 108, 71)');
     expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
     await page.screenshot({path:`test-results/buyer-index-${width}.png`});
   }
@@ -1669,9 +1668,9 @@ test('11/7集金再確認：旧受取を二重未収にせず終了、次回は�
   await page.setViewportSize({width,height:812});
   for(const pay of ['pay-full','pay-current','pay-past']){
    const button=page.locator('.collection-pay.'+pay).first();
-   expect(await button.evaluate(x=>getComputedStyle(x).color)).toBe('rgb(255, 255, 255)');
-   expect(await button.evaluate(x=>getComputedStyle(x).backgroundImage)).toContain('red-deep');
-   expect(await button.evaluate(x=>getComputedStyle(x).backgroundSize)).toContain('100% 100%');
+   const colors={'pay-full':['rgb(230, 0, 18)','rgb(255, 255, 255)'],'pay-past':['rgb(255, 128, 137)','rgb(101, 0, 9)'],'pay-current':['rgb(255, 224, 227)','rgb(192, 0, 16)']};
+   expect(await button.evaluate(x=>[getComputedStyle(x).backgroundColor,getComputedStyle(x).color])).toEqual(colors[pay]);
+   expect(await button.evaluate(x=>getComputedStyle(x).backgroundImage)).toBe('none');
   }
   expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
   await page.screenshot({path:`test-results/nov7-collection-repair-${width}.png`});
@@ -1720,13 +1719,12 @@ test('11/8レビュー：過去未収と今回分を表示し、失敗と応答�
  for(const width of [320,375,430]){
   await page.setViewportSize({width,height:812});
   expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
-  const textures=[];
+  const fills=[];
   for(const button of [row.locator('.collection-pay.pay-past'),row.locator('.collection-pay.pay-current'),page.locator('.collection-pay.pay-full').first()]){
-   expect(await button.evaluate(e=>getComputedStyle(e).backgroundImage)).toContain('red-deep');
-   expect(await button.evaluate(e=>getComputedStyle(e).color)).toBe('rgb(255, 255, 255)');
-   textures.push(await button.evaluate(e=>getComputedStyle(e).backgroundImage));
+   expect(await button.evaluate(e=>getComputedStyle(e).backgroundImage)).toBe('none');
+   fills.push(await button.evaluate(e=>getComputedStyle(e).backgroundColor));
   }
-  expect(new Set(textures).size).toBe(3);
+  expect(fills).toEqual(['rgb(255, 128, 137)','rgb(255, 224, 227)','rgb(230, 0, 18)']);
   await page.screenshot({path:`test-results/nov8-collection-${width}.png`});
  }
  shared.saveMode='reject-once';

@@ -147,23 +147,23 @@ export function registerAllocationTests(engine){
  test('L字は状態色・工程色と外縁を保ち、用途の塗りは文字幅、番号は同じ書体',async({page,context})=>{
   const shared=fixture();await backend(context,shared);await login(page);
   const card=page.locator('.round-list-item');
-  for(const [status,color] of [['入力中','green'],['注文確定','blue'],['納品済み','orange'],['集金中','red'],['完了','green']]){
+  for(const [status,color] of [['入力中','rgb(38, 112, 74)'],['注文確定','rgb(40, 95, 150)'],['納品済み','rgb(150, 82, 22)'],['集金中','rgb(165, 47, 57)'],['完了','rgb(113, 125, 117)']]){
    await card.evaluate((el,status)=>{el.className=el.className.replace(/status-\S+/g,'')+` status-${status}`;},status);
-   const css=await card.evaluate(el=>({v:getComputedStyle(el,'::before').backgroundImage,h:getComputedStyle(el,'::after').backgroundImage,w:parseFloat(getComputedStyle(el,'::before').width),height:parseFloat(getComputedStyle(el,'::after').height)}));
-   expect(css.v).toContain(color+'-deep');expect(css.h).toContain(color+'-deep');expect(css.w).toBeGreaterThanOrEqual(6);expect(css.height).toBeGreaterThan(2);expect(css.height).toBeLessThan(4);
+   const css=await card.evaluate(el=>({v:getComputedStyle(el,'::before').backgroundImage,h:getComputedStyle(el,'::after').backgroundImage,vFill:getComputedStyle(el,'::before').backgroundColor,hFill:getComputedStyle(el,'::after').backgroundColor,w:parseFloat(getComputedStyle(el,'::before').width),height:parseFloat(getComputedStyle(el,'::after').height)}));
+   expect(css.v).toBe('none');expect(css.h).toBe('none');expect(css.vFill).toBe(color);expect(css.hFill).toBe(color);expect(css.w).toBeGreaterThanOrEqual(6);expect(css.height).toBeGreaterThan(2);expect(css.height).toBeLessThan(4);
   }
   await card.click();
   for(const width of [320,375,430]){
    await page.setViewportSize({width,height:812});
    for(let n=1;n<=4;n++){
     const trigger=page.locator(`.stage-${n} > .stage-trigger`);await trigger.click();
-    const css=await trigger.evaluate(el=>{const a=getComputedStyle(el,'::before'),b=getComputedStyle(el,'::after');return {left:a.left,top:a.top,bottom:a.bottom,footLeft:b.left,footBottom:b.bottom,v:a.backgroundImage,h:b.backgroundImage,verticalMask:a.maskImage,horizontalMask:b.maskImage,font:getComputedStyle(el).fontFamily,numberFont:getComputedStyle(el.querySelector('.stage-number')).fontFamily};});
+    const css=await trigger.evaluate(el=>{const a=getComputedStyle(el,'::before'),b=getComputedStyle(el,'::after');return {left:a.left,top:a.top,bottom:a.bottom,footLeft:b.left,footBottom:b.bottom,v:a.backgroundImage,h:b.backgroundImage,vFill:a.backgroundColor,hFill:b.backgroundColor,verticalMask:a.maskImage,horizontalMask:b.maskImage,font:getComputedStyle(el).fontFamily,numberFont:getComputedStyle(el.querySelector('.stage-number')).fontFamily};});
     expect(css).toMatchObject({left:'0px',top:'0px',bottom:'0px',footLeft:'0px',footBottom:'0px'});
-    expect(css.v).toContain(['green','blue','orange','red'][n-1]+'-deep');expect(css.h).toBe(css.v);expect(css.verticalMask).toContain('image/svg+xml');expect(css.horizontalMask).toContain('image/svg+xml');expect(css.verticalMask).not.toBe(css.horizontalMask);expect(css.numberFont).toBe(css.font);
+    expect(css.v).toBe('none');expect(css.h).toBe('none');expect(css.vFill).toBe(['rgb(40, 115, 74)','rgb(40, 95, 150)','rgb(150, 82, 22)','rgb(165, 47, 57)'][n-1]);expect(css.hFill).toBe(css.vFill);expect(css.verticalMask).toBe('none');expect(css.horizontalMask).toBe('none');expect(css.numberFont).toBe(css.font);
     if(n===1){for(const purpose of ['個人注文','販売用','おやつ用']){
      const tab=page.locator('.purpose-grid .purpose').filter({hasText:purpose});await tab.click();
-     const size=await tab.evaluate(el=>({button:el.getBoundingClientRect().width,ink:el.querySelector('span').getBoundingClientRect().width,height:el.getBoundingClientRect().height,image:getComputedStyle(el).backgroundImage}));
-     expect(size.ink).toBeLessThan(size.button);expect(size.height).toBeGreaterThanOrEqual(44);expect(size.image).toContain('green-light');
+     const size=await tab.evaluate(el=>({button:el.getBoundingClientRect().width,ink:el.querySelector('span').getBoundingClientRect().width,height:el.getBoundingClientRect().height,image:getComputedStyle(el).backgroundImage,fill:getComputedStyle(el).backgroundColor}));
+     expect(size.ink).toBeLessThan(size.button);expect(size.height).toBeGreaterThanOrEqual(44);expect(size.image).toBe('none');expect(size.fill).toBe('rgb(236, 246, 237)');
      await expect(tab).toHaveAttribute('aria-pressed','true');
     }}
     await capture(page,engine,width,'after',`stage-${n}-L`);await trigger.click();
