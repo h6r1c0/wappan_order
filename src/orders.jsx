@@ -18,6 +18,8 @@ import {ExcelImport} from './masters';
 import {TaskIcon} from './task-icon';
 import {PrintPrep} from './print-prep.jsx';
 import {productDisplayName,productChoiceName} from './product-names.js';
+import {OrderGuide,SupplierOrder} from './supplier-order.jsx';
+import {defaultDeadlines,supplierSettings} from './supplier-order.js';
 import {OrderTransfer,OrderTransferHistory} from './order-transfer.jsx';
 import {estimatePrice} from './price-estimate.js';
 import {externalSalesSummary} from './external-sales-summary.js';
@@ -79,7 +81,7 @@ export function Orders() {
     <Round key={r.id} round={r} initialTab={justCreated ? "個人注文" : openStage} snackFocus={snackFocus?.roundId===r.id?snackFocus:null} onOpenSnack={focus=>{setSnackFocus(focus);setOpenStage('納品・精算');setId(focus.roundId);}} back={() => {setId(null);setJustCreated(false);setOpenStage(null);setSnackFocus(null);}} />
   ) : (
     <>
-      <div className="round-list-heading"><h2 className="list-heading">進行中・過去の注文</h2><Button onClick={() => setCreating(true)}>注文回を作成</Button></div>
+      <div className="round-list-heading"><h2 className="list-heading">進行中・過去の注文</h2><Button onClick={() => {setIsTest(false);setCreating(true);}}>注文回を作成</Button></div>
       {[...state.rounds]
         .sort((a, b) => b.date.localeCompare(a.date))
         .map((r) => {
@@ -110,6 +112,7 @@ export function Orders() {
               const existing=state.rounds.find(r=>r.date===date&&r.test===test);
               if(existing){setCreating(false);setJustCreated(false);setId(existing.id);return;}
               const r = newRound(state, date, test, true);
+              r.orderDeadlines=defaultDeadlines(date,supplierSettings(state));
               for (const buyer of state.buyers) for (const fixed of buyer.fixed || []) {
                 if (fixed.qty > 0 && !r.products.some(p => p.id === fixed.productId))
                   throw Error(`${buyer.name}の固定注文の商品がこの注文回にありません。商品管理で商品ID・利用期間を確認してください`);
@@ -133,6 +136,7 @@ export function Orders() {
               checked={test}
               onChange={setIsTest}
             />
+            <small>{test?"練習用の注文回を作成します":"実際の注文回を作成します（年度集計の対象）"}</small>
             <Button type="submit">この納品日で注文を始める</Button>
           </form>
         </Modal>
@@ -144,7 +148,7 @@ export function Orders() {
 function Round({ round: r, initialTab = null, snackFocus, onOpenSnack, back }) {
   const { state, save, notify, revision } = useApp();
   const progress=roundProgress(state,r);
-  const [closing,setClosing]=useState(false),[activityLimit,setActivityLimit]=useState(5);
+  const [closing,setClosing]=useState(false),[activityLimit,setActivityLimit]=useState(3);
   const [recent,setRecent]=useState(null);
   useEffect(()=>{
     let active=true;
@@ -251,10 +255,10 @@ function Round({ round: r, initialTab = null, snackFocus, onOpenSnack, back }) {
         </Button>
       </div>
       <p>
-        <Tag status={progress.status}>{progress.status}</Tag> {r.test && <Tag status="テスト">テスト・集計対象外</Tag>} {progress.carry&&<Tag status="繰越">未収繰越あり</Tag>}
+        <Tag status={progress.status}>{progress.status}</Tag> {r.test ? <Tag status="テスト">テスト・集計対象外</Tag> : <small>実績・年度集計対象</small>} {progress.carry&&<Tag status="繰越">未収繰越あり</Tag>}
       </p>
       {!!r.pendingImports?.length&&<button type="button" className="text-action round-pending-entry" onClick={()=>setLineImport(true)}>保留中の注文 {r.pendingImports.length}行を確認</button>}
-      <details className="round-activity"><summary>最近の操作{recent?.length?`（${recent.length}件）`:''}</summary>
+      <details className="round-activity" open><summary>最近の操作{recent?.length?`（${recent.length}件）`:''}</summary>
         {recent===null?<small>読み込み中…</small>:recent.length?recent.map(x=><div className="round-activity-row" key={x.revision}>
           <span>{x.description}<small>{new Date(x.updated_at).toLocaleString('ja-JP',{timeZone:'Asia/Tokyo'})} ／ {x.actor_account?`ログイン：${x.actor_account}`:'管理上の記録'}</small></span>
         </div>):<small>この注文回の保存履歴はありません。</small>}
@@ -289,6 +293,7 @@ function Round({ round: r, initialTab = null, snackFocus, onOpenSnack, back }) {
       ) : <button type="button" className="text-action monthly-import-again" onClick={() => setExcelImport(true)}>
         Excelを追加・再取込 ›
       </button>}
+              <OrderGuide round={r}/>
               <button type="button" className="text-action batch-import-entry" onClick={()=>setLineImport(true)}>注文内容を貼り付け{r.pendingImports?.length?` ／ 保留 ${r.pendingImports.length}行`:''}</button>
               <div className="purpose-grid" role="group" aria-label="注文の用途を選ぶ">
                 {PURPOSES.map((label) => (
@@ -468,6 +473,7 @@ function Round({ round: r, initialTab = null, snackFocus, onOpenSnack, back }) {
           >
             商品名・数量をコピー ›
           </button>
+          <SupplierOrder round={r}/>
           {r.status === "入力中" && (
             <Button
               onClick={() =>
@@ -634,7 +640,7 @@ function RoundSettings({ round: r, onClose, onDeleted }) {
               setTest(s, round, test);
             }, "注文回の設定を保存")
           )
-            onClose();
+            {notify(test ? "設定を保存しました（テスト・年度集計対象外）" : "設定を保存しました（実績・年度集計対象）");onClose();}
         }}
       >
         <Field
@@ -647,6 +653,7 @@ function RoundSettings({ round: r, onClose, onDeleted }) {
         <Field label="メモ">
           <textarea value={note} onChange={(e) => setNote(e.target.value)} />
         </Field>
+        <p>保存済みの区分：{r.test?"テスト・年度集計対象外":"実績・年度集計対象"}。業務の進捗とは別の設定です。</p>
         <Check
           label="テスト入力・年度集計から除外"
           checked={test}
