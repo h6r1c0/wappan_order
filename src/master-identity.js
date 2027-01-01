@@ -11,8 +11,13 @@ import {permanentProduct} from './excel.js';
 // be retired in favour of the current entry without altering their snapshots.
 function assertContinuingAvailability(old,primary){
  const continuing=p=>permanentProduct(p.name)||p.lifecycle==='permanent'||p.lifecycle!=='once';
- if(!continuing(old))return;
- if(!continuing(primary)||(primary.start&&(!old.start||primary.start>old.start))||
+ // A once-only entry also has a scope. Different month/round IDs cannot
+ // cover one another, even if the names and packaging are identical.
+ const oldScope=old.importMonth?'month:'+old.importMonth:old.roundId?'round:'+old.roundId:null;
+ const primaryScope=primary.importMonth?'month:'+primary.importMonth:primary.roundId?'round:'+primary.roundId:null;
+ if((continuing(old)&&!continuing(primary))||
+   (!continuing(old)&&!continuing(primary)&&(!oldScope||oldScope!==primaryScope))||
+   (primary.start&&(!old.start||primary.start>old.start))||
    (primary.end&&(!old.end||primary.end<old.end)))
    throw Error('旧商品の取扱期間が狭まります。通常利用・期間限定の設定を先に確認してください');
 }

@@ -39,6 +39,9 @@ test('別票の期限・版・対象回・販売単位の不一致、同一商�
   (s,r,t)=>t.evidence='',
   (s,r,t)=>t.templateVersion='old',
   (s,r,t)=>s.supplierTemplates[0].deliveryDate='2026-12-11',
+  (s,r,t)=>s.supplierTemplates[0].month='2026-11',
+  (s,r,t)=>Object.assign(s.supplierTemplates[0],{validFrom:'2026-10',validTo:'2026-11'}),
+  (s,r,t)=>s.supplierTemplates[0].validFrom='2026-12',
   (s,r,t)=>s.supplierTemplates[0].pdf=btoa('%PDF-1.4\nnew version'),
   (s,r,t)=>t.products[0].productId='missing',
   (s,r,t)=>t.products[0].unit.size=6,
@@ -58,4 +61,19 @@ test('関係が未確認のときは通常動作を保持し、別票スコー�
  assert.deepEqual((await partitionSupplierTickets(s,r)).normal,neededLines(s,r));
  assert.equal((await partitionSupplierTickets(s,r,[t])).tickets.length,1);
  assert.throws(()=>planDispatch(s,r,form),/記入位置/);
+});
+
+test('別票の対象期間と減数の受理は分けて照合し、未受理の減数を再発注可能数へ戻さない',async()=>{
+ const {s,r,t,form}=await fixture();
+ Object.assign(form,{month:'2026-11',validFrom:'2026-11',validTo:'2027-01'});
+ s.supplierDispatches.push(
+  {id:'sent',roundId:r.id,status:'sent',lines:[{productId:'special',qty:4,slicedQty:0}]},
+  {id:'reduction',roundId:r.id,status:'sent',lines:[{productId:'special',qty:-1,slicedQty:0}]});
+ const pending=await partitionSupplierTickets(s,r,[t]);
+ assert.equal(pending.tickets[0].lines[0].qty,-1);
+ assert.equal(pending.tickets[0].lines[0].ordered,4);
+ s.supplierDispatches[1].acceptedAt='2026-12-06T00:00:00Z';
+ const accepted=await partitionSupplierTickets(s,r,[t]);
+ assert.deepEqual(accepted.tickets[0].lines,[]);
+ assert.equal(accepted.normal.find(x=>x.id==='bread').qty,1);
 });

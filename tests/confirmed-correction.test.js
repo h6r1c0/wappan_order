@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {initialState,newRound} from '../src/domain.js';
-import {confirmedCorrectionEligibility,previewConfirmedGroupCorrection} from '../src/confirmed-correction.js';
+import {initialState,newRound,validate,roundRevenue,report} from '../src/domain.js';
+import {confirmedCorrectionEligibility,previewConfirmedGroupCorrection,applyConfirmedGroupCorrection} from '../src/confirmed-correction.js';
 import {orderReviewAllowed} from '../src/order-review.js';
 
 function fixture(){
@@ -75,7 +75,7 @@ function priceFixture(){
  s.products.push(
   {id:'old',name:'架空パン(涼) 1個',mode:'auto',gross:189,cost:145,category:'パン',active:true},
   {id:'new',name:'架空パン 1個',mode:'auto',gross:219,cost:173,category:'パン',active:true});
- s.productImportHistory=[{month:'2026-11',products:[{name:'架空パン 1個',gross:219,price:210}]}];
+ s.productImportHistory=[{id:'fictional-sheet',month:'2026-11',products:[{name:'架空パン 1個',gross:219,price:210}]}];
  const r=newRound(s,'2026-11-27');s.rounds.push(r);
  r.orders={hori:{name:'架空A',quantities:{old:1}},asano:{name:'架空B',quantities:{new:2}}};
  r.planned=structuredClone(r.orders);r.status='注文確定';r.shortageConfirmation='none';r.shortageReviewComplete=true;
@@ -112,4 +112,69 @@ test('旧スナップショットに原表記がない場合も、同ID・同名
  assert.equal(previewConfirmedGroupCorrection(s,r.id,opts).price.delta,30);
  master.name='別の名称';
  assert.throws(()=>previewConfirmedGroupCorrection(s,r.id,opts),/販売単位/);
+});
+
+test('確定後の限定訂正を確認済みプレビューと理由で保存し、今の価格・元ID・確定進捗・原価を保全する',()=>{
+ const {s,r,opts}=priceFixture();
+ const before=structuredClone(s),expectedPreview=previewConfirmedGroupCorrection(s,r.id,opts);
+ const approval={expectedPreview,reason:'架空の当月価格・同一性確認',requestId:'candidate-one'};
+ const record=applyConfirmedGroupCorrection(s,r.id,opts,approval);
+ const after=s.rounds[0];
+ assert.equal(after.status,'注文確定');assert.deepEqual(after.orders,r.orders);assert.deepEqual(after.planned,r.planned);
+ assert.equal(after.shortageConfirmation,'none');
+ assert.equal(roundRevenue(after)-roundRevenue(r),30);
+ assert.equal(after.products.find(p=>p.id==='old').cost,145);
+ assert.equal(after.products.find(p=>p.id==='new').price,210);
+ assert.equal(after.confirmedCorrections[0].id,record.id);
+ assert.equal(after.priceCorrections[0].before,180);assert.equal(after.priceCorrections[0].after,210);
+ assert.deepEqual(after.procurementGroups[0].memberIds,['old','new']);
+ for(const k of Object.keys(s).filter(k=>k!=='rounds'))assert.deepEqual(s[k],before[k],k);
+ const reloaded=JSON.parse(JSON.stringify(s));validate(reloaded);
+ assert.throws(()=>applyConfirmedGroupCorrection(reloaded,r.id,opts,approval),/保存済み/);
+ assert.deepEqual(reloaded,s);assert.equal(orderReviewAllowed(s,after),false);
+});
+test('訂正確定の前に購入者別数量や購入者名、原価・状態が変化すれば、確認をやり直すまで保存しない',()=>{
+ for(const change of [
+  (s,r)=>{r.orders.hori.name='別の人';r.planned=structuredClone(r.orders);},
+  (s,r)=>{r.products.find(p=>p.id==='old').cost=146;},
+  (s,r)=>{r.status='納品済み';},
+ ]){
+  const {s,r,opts}=priceFixture(),expectedPreview=previewConfirmedGroupCorrection(s,r.id,opts);
+  change(s,r);const before=structuredClone(s);
+  assert.throws(()=>applyConfirmedGroupCorrection(s,r.id,opts,{expectedPreview,reason:'確認済み',requestId:'candidate-two'}));
+  assert.deepEqual(s,before);
+ }
+});
+test('価格を訂正しない同一性集約は単価・原価・請求予定を変更せず履歴だけを追加する',()=>{
+ const {s,r,opts}=priceFixture();opts.priceCorrection=null;
+ const p=previewConfirmedGroupCorrection(s,r.id,opts);
+ applyConfirmedGroupCorrection(s,r.id,opts,{expectedPreview:p,reason:'同一商品確認のみ',requestId:'group-only'});
+ const after=s.rounds[0];
+ assert.equal(after.confirmedCorrections.length,1);
+ assert.deepEqual(after.products,r.products);assert.equal(roundRevenue(after),roundRevenue(r));assert.equal(after.priceCorrections,undefined);
+ const next=previewConfirmedGroupCorrection(s,r.id,opts),before=structuredClone(s);
+ assert.throws(()=>applyConfirmedGroupCorrection(s,r.id,opts,{expectedPreview:next,reason:'再実行',requestId:'repeat'}),/変更する内容がありません/);
+ assert.deepEqual(s,before);
+});
+test('隔離Postgresで確定訂正候補を通常のrevision付き保存・再読込・履歴・競合拒否まで検証する',async()=>{
+ const {PGlite}=await import('@electric-sql/pglite'),fs=await import('node:fs/promises');
+ const db=new PGlite();
+ try{
+  await db.exec("create role anon;create role authenticated;create schema auth;create table auth.users(id uuid primary key,email text unique);create function auth.uid() returns uuid language sql stable as $$select nullif(current_setting('request.jwt.claim.sub',true),'')::uuid$$;grant usage on schema auth to authenticated;grant execute on function auth.uid() to authenticated;");
+  const folder=new URL('../supabase/migrations/',import.meta.url);
+  for(const f of (await fs.readdir(folder)).filter(f=>f.endsWith('.sql')).sort())await db.exec(await fs.readFile(new URL(f,folder),'utf8'));
+  const id='00000000-0000-0000-0000-000000000001';
+  await db.exec(`insert into auth.users values('${id}','fixture@example.test');insert into wappan_private.wappan_staff(user_id) values('${id}');set role authenticated;set "request.jwt.claim.sub"='${id}';`);
+  const {s,r,opts}=priceFixture(),before=structuredClone(s);
+  assert.equal((await db.query("select public.wappan_save(0,$1,'fixture') rev",[before])).rows[0].rev,1);
+  const expectedPreview=previewConfirmedGroupCorrection(s,r.id,opts);
+  applyConfirmedGroupCorrection(s,r.id,opts,{expectedPreview,reason:'確認済み架空訂正',requestId:'isolated-save'});
+  assert.equal((await db.query("select public.wappan_save(1,$1,'isolated correction') rev",[s])).rows[0].rev,2);
+  const saved=(await db.query("select data,revision from public.wappan_workspace")).rows[0];
+  assert.deepEqual(saved.data,s);assert.equal(saved.revision,2);
+  const history=(await db.query("select data from public.wappan_revisions order by revision")).rows;
+  assert.deepEqual(history.map(x=>x.data),[before,s]);
+  await assert.rejects(()=>db.query("select public.wappan_save(1,$1,'stale correction')",[s]),/CONFLICT/);
+  assert.deepEqual((await db.query("select data,revision from public.wappan_workspace")).rows[0],saved);
+ }finally{await db.close();}
 });

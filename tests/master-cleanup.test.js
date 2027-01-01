@@ -80,3 +80,15 @@ test('確認済み同一商品でも常設定番を期間限定IDへ寄せて翌
   assert.equal(newRound(state,'2026-12-18').products.some(p=>p.id===next.id),true);
   assert.equal(newRound(state,'2026-12-18').products.some(p=>p.id===old.id),false);
 });
+
+test('期間限定商品同士でも対象月・注文回が異なれば、同一性だけで旧IDを選択対象外にしない',async()=>{
+ const {retireConfirmedMasterDuplicate}=await import('../src/master-identity.js');
+ const s=initialState(),old={id:'once-old',name:'架空限定パン3個',category:'パン',active:true,lifecycle:'once',importMonth:'2026-11'},next={...old,id:'once-next',name:'架空限定パン3個入り',importMonth:'2026-12'};
+ s.products.push(old,next);
+ const options={oldId:old.id,primaryId:next.id,evidence:'包装の同一性確認'};
+ const before=structuredClone(s);assert.throws(()=>retireConfirmedMasterDuplicate(s,options),/取扱期間/);assert.deepEqual(s,before);
+ delete old.importMonth;delete next.importMonth;old.roundId='first';next.roundId='second';
+ assert.throws(()=>retireConfirmedMasterDuplicate(s,options),/取扱期間/);
+ next.roundId='first';
+ retireConfirmedMasterDuplicate(s,options);assert.equal(old.active,false);assert.equal(old.retiredDuplicate,next.id);
+});

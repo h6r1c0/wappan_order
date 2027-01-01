@@ -1,6 +1,16 @@
 import {neededLines,packSpec,validDate} from './supplier-order.js';
 import {procurementGroup} from './procurement-groups.js';
 
+// Seasonal source applicability is separate from the normal-sheet selector,
+// which intentionally blocks unmeasured seasonal layouts. A confirmed
+// seasonal date cannot silently override a contradictory printed period.
+function ticketPeriodMatches(source,date){
+ const month=date.slice(0,7),validMonth=m=>/^\d{4}-(0[1-9]|1[0-2])$/.test(m||'');
+ if(source.deliveryDate&&source.deliveryDate!==date)return false;
+ if(source.validFrom||source.validTo)return validMonth(source.validFrom)&&validMonth(source.validTo)&&source.validFrom<=month&&month<=source.validTo;
+ return !source.month||(validMonth(source.month)&&source.month===month);
+}
+
 // The version identifies the actual source PDF, not the mutable saved row
 // mappings or its display label. This does not certify the form's layout.
 export async function supplierTicketVersion(template){
@@ -29,7 +39,7 @@ export async function partitionSupplierTickets(state,round,tickets=[]){
       !Array.isArray(t.products)||!t.products.length)
       throw Error('別注文票・納品日・個別発注期限・確認根拠を確認してください');
     const found=(state.supplierTemplates||[]).filter(x=>x.id===t.templateId);
-    if(found.length!==1||(found[0].deliveryDate&&found[0].deliveryDate!==round.date)||await supplierTicketVersion(found[0])!==t.templateVersion)
+    if(found.length!==1||!ticketPeriodMatches(found[0],round.date)||await supplierTicketVersion(found[0])!==t.templateVersion)
       throw Error('別注文票原本の版が一致しません');
     if(versions.has(t.templateVersion))throw Error('同じ注文票原本が重複指定されています');
     ticketIds.add(t.id);templateIds.add(t.templateId);versions.add(t.templateVersion);

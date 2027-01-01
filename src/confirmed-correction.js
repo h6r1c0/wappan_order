@@ -1,4 +1,6 @@
 import {deliveryTotals} from './commerce.js';
+import {validate} from './domain.js';
+import {validateProcurementGroups} from './procurement-groups.js';
 import {currentSheetGroupPricePlan} from './master-identity.js';
 import {linkProcurementGroup,procurementGroup} from './procurement-groups.js';
 import {samePack} from './line-import.js';
@@ -93,6 +95,54 @@ export function previewConfirmedGroupCorrection(state,roundId,{oldId,primaryId,n
     return {buyerId,name:o.name,productId,quantity,beforePrice:p.price,afterPrice,
       delta:afterPrice==null||p.price==null?null:quantity*(afterPrice-p.price),cost:p.cost};
   }));
-  return {roundId,status:original.status,group:{primaryId,memberIds:[oldId,primaryId],alreadyLinked:!!prior},before:beforeTarget,after:afterTarget,
+  return {roundId,status:original.status,group:{primaryId,memberIds:[oldId,primaryId],alreadyLinked:!!prior,name:prior?.name||String(name).trim(),evidence:prior?.evidence||String(evidence).trim()},before:beforeTarget,after:afterTarget,
     quantities:quantities(afterTarget),buyers,price:plan};
+}
+
+// Candidate for the first confirmed-stage correction save. The ordinary save
+// path must still enforce a fresh workspace revision and the DB transition
+// validator (not yet connected). Only callers holding the exact preview and
+// explicit confirmation of the reason may invoke this function.
+export function applyConfirmedGroupCorrection(state,roundId,options,{expectedPreview,reason,requestId}={}){
+  const why=String(reason||'').trim(),id=String(requestId||'').trim();
+  if(!why||why.length>500||!id||id.length>100||!expectedPreview)
+    throw Error('訂正の確認内容・理由を指定してください');
+  if((state.rounds||[]).some(r=>(r.confirmedCorrections||[]).some(x=>x.id===id)))
+    throw Error('この訂正は保存済みです。履歴を確認してください');
+  const preview=previewConfirmedGroupCorrection(state,roundId,options);
+  if(!identical(preview,expectedPreview))throw Error('確認後に訂正対象が変わりました。もう一度確認してください');
+  if(preview.group.alreadyLinked&&(!preview.price||preview.price.delta===0))
+    throw Error('変更する内容がありません');
+  const draft=structuredClone(state);
+  const i=draft.rounds.findIndex(r=>r.id===roundId),next=draft.rounds[i],original=state.rounds[i];
+  const at=new Date().toISOString();
+  if(!preview.group.alreadyLinked){
+    const {name,evidence,primaryId,memberIds}=preview.group;
+    next.procurementGroups=[...(next.procurementGroups||[]),{name,evidence,primaryId,memberIds}];
+    validateProcurementGroups(next);
+  }
+  if(preview.price&&preview.price.delta!==0){
+    const p=next.products.find(x=>x.id===preview.price.productId);
+    next.priceCorrections=[...(next.priceCorrections||[]),{id:'confirmed:'+id,productId:p.id,before:p.price,after:preview.price.after,at,reason:why}];
+    p.price=preview.price.after;
+  }
+  // The legacy recursive DB validator reserves the field name price for a
+  // numeric value. The audit stores the price plan under its own key.
+  const {price:pricePlan,...previewFields}=preview;
+  const entry={id,at,kind:'supplier-identity-and-sheet-price',reason:why,preview:structuredClone({...previewFields,pricePlan})};
+  next.confirmedCorrections=[...(next.confirmedCorrections||[]),entry];
+  // Verify the proposed saved state by reversing exactly the authorized
+  // fields. No quantities, costs, IDs, orders, master data or stage changes
+  // may be introduced by this candidate.
+  const reverse=structuredClone(draft),rev=reverse.rounds[i];
+  for(const key of ['procurementGroups','priceCorrections','confirmedCorrections']){
+    if(Object.hasOwn(original,key))rev[key]=structuredClone(original[key]);else delete rev[key];
+  }
+  if(preview.price&&preview.price.delta!==0)
+    rev.products.find(x=>x.id===preview.price.productId).price=preview.price.before;
+  if(!identical(reverse,state)||!identical(deliveryTotals(draft,next).filter(x=>x.id===preview.group.primaryId),preview.after))
+    throw Error('訂正対象以外に変更があります');
+  validate(draft);
+  state.rounds[i]=next;
+  return structuredClone(entry);
 }
