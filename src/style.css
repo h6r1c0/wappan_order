@@ -3110,3 +3110,15 @@ main[data-page='集計'] .hero progress::-webkit-progress-bar {background:#385c7
 .batch-search-results button {display:block;text-align:left;width:100%;min-height:44px;border:0;border-bottom:1px solid var(--line);padding:8px;background:transparent;color:inherit;}
 .batch-search-results button.chosen {background:#e4eee7;outline:2px solid #3e624d;outline-offset:-2px;}
 .batch-search-results button:disabled {opacity:.55;}
+
+/* Sales paste: reuse the existing stage colours, buttons and modal. */
+.sales-paste-entry{margin:0 0 12px}
+.sales-paste-overview{display:grid;gap:5px;padding:10px;border:1px solid var(--line,#d8ddd8);border-radius:8px;margin:8px 0}
+.sales-paste-overview small,.sales-paste-row small{display:block;overflow-wrap:anywhere}
+.sales-paste-row{border-bottom:1px solid var(--line,#d8ddd8);padding:8px 0;min-width:0}
+.sales-paste-row-head{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.sales-paste-row-head>div{min-width:0;overflow-wrap:anywhere}
+.sales-paste-row-head>button{flex-shrink:0}
+.sales-paste-edit{display:grid;gap:5px;padding:8px 0}
+.sales-paste-edit select,.sales-paste-edit input[type=number]{width:100%;min-width:0}
+.sales-paste-problem{margin:8px 0}

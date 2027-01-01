@@ -1,3 +1,4 @@
+import {SALES_PASTE_DESCRIPTION} from './sales-paste.js';
 import React, { useEffect, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { client, configured, readWorkspace, writeWorkspace } from "./store";
@@ -102,7 +103,7 @@ function App() {
     if (lock.current) return false;
     lock.current = true;
     setSaving(true);
-    let intent,salesIntent,attemptedRebase=false;
+    let intent,salesIntent,pasteIntent,attemptedRebase=false;
     try {
       let next = structuredClone(state);
       change(next);
@@ -110,6 +111,7 @@ function App() {
       validate(next);
       intent=receiptIntent(state,next);
       salesIntent=description==='販売先と数量をまとめて割り当て'?saleIntent(state,next):null;
+      if(description===SALES_PASTE_DESCRIPTION)pasteIntent=(next.salesPasteBatches||[]).find(b=>!(state.salesPasteBatches||[]).some(x=>x.requestId===b.requestId));
       let expectedRevision=revision;
       if(intent){
         // Check the server before a receipt attempt. A previous response may
@@ -132,6 +134,15 @@ function App() {
       notify(intent?"受取を保存しました。残高と履歴を更新しました":"保存しました");
       return true;
     } catch (e) {
+      if(pasteIntent){
+        try{const latest=await readWorkspace();
+          if((latest.state.salesPasteBatches||[]).some(b=>b.requestId===pasteIntent.requestId&&b.roundId===pasteIntent.roundId&&b.signature===pasteIntent.signature&&b.date===pasteIntent.date)){
+            setState(latest.state);setRevision(latest.revision);revisionRef.current=latest.revision;notify('販売記録は保存済みです。最新の内訳を更新しました');return true;
+          }
+          if(latest.revision!==revision)setNewer(true);notify('販売記録は保存されていません。最新の販売内訳と貼り付け内容を照合してください。');
+        }catch{notify('販売記録の保存結果を確認できません。通信回復後に保存済み内訳を確認してください。');}
+        return false;
+      }
       if(salesIntent){
         try{
           const latest=await readWorkspace();

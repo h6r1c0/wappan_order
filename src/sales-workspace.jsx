@@ -1,4 +1,5 @@
 import {ExternalBatch} from './external-batch.jsx';
+import {SalesPaste} from './sales-paste.jsx';
 import React,{useState,useRef} from 'react';
 import {addSale,assignUnknownSale,stockRemaining,stockAllocation,today,yen,normalize,collections} from './domain';
 import {useApp,Button,BuyerPicker,Field,Empty,Qty,Money,buyerCompare} from './ui';
@@ -135,7 +136,7 @@ export function SalesWorkspace({stocks,roundId,mode,onHistory,onEditSale}){
      {current.stock&&<button type="button" className="text-action" onClick={()=>onHistory(current.stock)}>販売履歴と商品情報</button>}
     </section>;
  return <section className={'sales-workspace sales-workspace-'+mode} data-unsaved={(current?.other?externalQty!==(current.other.paidExternalQty||0):externalQty>0)||Object.values(buyerDrafts).some(d=>Object.values(d).some(Boolean))||Object.entries(grids).some(([key,v])=>key.startsWith('other:')?(()=>{const sale=others.find(x=>'other:'+x.id===key);return sale&&Object.entries(v).some(([id,qty])=>qty!==((sale.allocations||[]).find(a=>a.buyerId===id)?.qty||0))})():Object.values(v).some(Boolean))}>
-  {notice&&<p role="status">{notice}</p>}{mode==='product'&&<ExternalBatch key={roundId} roundId={roundId}/>}
+  {notice&&<p role="status">{notice}</p>}<SalesPaste key={roundId} roundId={roundId}/>{mode==='product'&&<ExternalBatch key={roundId} roundId={roundId}/>}
   {mode==='buyer'&&<><h3>販売先から割当</h3><div className="choice-grid" aria-label="販売先種別"><Button secondary={destinationType!=='buyer'} onClick={()=>setDestinationType('buyer')}>個人に請求</Button><Button secondary={destinationType!=='external'} onClick={()=>setDestinationType('external')}>支払済</Button></div>{destinationType==='buyer'?<BuyerPicker value={buyerId} onChange={setBuyerId} includeTest={round?.test}/>:<Field label="販売先・団体名（任意）"><input value={destinationName} onChange={e=>setDestinationName(e.target.value)}/></Field>}</>}
   {(mode==='product'||buyerId||destinationType==='external')&&<>
    <div className="tabs category-tabs" aria-label="販売商品を絞り込む">{[['ALL','すべて'],['パン','パン'],['焼き菓子','焼き菓子'],['その他','その他']].map(([v,label])=><Button key={v} secondary={category!==v} onClick={()=>setCategory(v)}>{label}</Button>)}</div>
