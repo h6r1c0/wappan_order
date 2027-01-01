@@ -1,0 +1,33 @@
+{
+  "source": "2027-01-01 本人の園内販売記録貼り付け・季節注文票指示",
+  "purpose": "既存の実績・金銭記録を保護し、転記と個別操作を減らす",
+  "targets": [
+    {
+      "id": "WAP-0132",
+      "ledgerRef": "WAP-0132",
+      "ledgerDigest": "e01770b44f914b18ade7fe402af8cfca97ae027dc8d20072a503e7698467b3de"
+    },
+    {
+      "id": "WAP-0133",
+      "ledgerRef": "WAP-0133",
+      "ledgerDigest": "624cf6f33a0d27e502633af796bf81200fa11af3a357ffb71ccba7c07bf7e17a"
+    }
+  ],
+  "related": [
+    {
+      "id": "WAP-0125",
+      "reason": "既存の段階的商品認識を利用"
+    },
+    {
+      "id": "WAP-0126",
+      "reason": "同一商品集約と元注文の保護"
+    }
+  ],
+  "deferred": [
+    {
+      "id": "WAP-0127",
+      "reason": "未確認のマスターの同一性は今回の販売登録と分離",
+      "next": "PR #76および既存の全面監査"
+    }
+  ]
+}
