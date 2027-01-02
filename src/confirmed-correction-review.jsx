@@ -30,10 +30,10 @@ export function ConfirmedCorrectionReview({round}){
   {opened&&<Modal title="確定後の訂正内容（確認のみ）" onClose={close} closeMessage="訂正の確認入力を閉じますか？">
    <p className="notice">確認用の試作です。保存・発注・請求は変更しません。</p>
    {!gate.allowed?<div role="status"><strong>この段階では限定訂正できません</strong><ul>{gate.blockers.map(x=><li key={x}>{x}</li>)}</ul></div>:<>
-    <Field label="旧商品"><select value={oldId} onChange={e=>update(setOld)(e.target.value)}><option value="">選択してください</option>{round.products.map(p=><option key={p.id} value={p.id}>{choice(p)}</option>)}</select></Field>
-    <Field label="集約先の商品"><select value={primaryId} onChange={e=>update(setPrimary)(e.target.value)}><option value="">選択してください</option>{round.products.filter(p=>p.id!==oldId).map(p=><option key={p.id} value={p.id}>{choice(p)}</option>)}</select></Field>
+    <Field label="旧商品"><select aria-label="旧商品" value={oldId} onChange={e=>update(setOld)(e.target.value)}><option value="">選択してください</option>{round.products.map(p=><option key={p.id} value={p.id}>{choice(p)}</option>)}</select></Field>
+    <Field label="集約先の商品"><select aria-label="集約先の商品" value={primaryId} onChange={e=>update(setPrimary)(e.target.value)}><option value="">選択してください</option>{round.products.filter(p=>p.id!==oldId).map(p=><option key={p.id} value={p.id}>{choice(p)}</option>)}</select></Field>
     <Field label="発注時に表示する商品名" value={name} onChange={e=>update(setName)(e.target.value)}/>
-    <Field label="同一商品と確認した根拠"><textarea value={evidence} onChange={e=>update(setEvidence)(e.target.value)}/></Field>
+    <Field label="同一商品と確認した根拠"><textarea aria-label="同一商品と確認した根拠" value={evidence} onChange={e=>update(setEvidence)(e.target.value)}/></Field>
     <Check label="当月商品表の価格も訂正する" checked={changePrice} onChange={update(setChangePrice)}/>
     {changePrice&&old&&primary&&<p>旧単価 {display(old)} → 新単価 {display(primary)} ／ 個人注文 {quantity}販売単位。商品表との一致を確認します。</p>}
     <Button onClick={calculate} disabled={!oldId||!primaryId||oldId===primaryId||!name.trim()||!evidence.trim()}>訂正内容を確認</Button>
