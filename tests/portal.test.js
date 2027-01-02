@@ -127,3 +127,43 @@ test('既存の販売・おやつ・FAX・納品数量と欠品連絡をつな�
  const notes=shortageNotices(record);assert.equal(notes.length,1);assert.match(notes[0].text,/1販売単位のお渡し/);assert.doesNotMatch(notes[0].text,/差し引|返金済|充当済/);
  assert.deepEqual(s.collectionEntries,f.state.collectionEntries);assert.equal(r.orders['sample-a'].quantities.melon,2);
 });
+test('受付から既存仕分け・販売貼付・請求・現金・仕入振込・年度実績まで架空記録で通す',async()=>{
+ const {setSalesOrderQuantities,deliveryTotals}=await import('../src/commerce.js');
+ const {planDispatch,recordDispatch}=await import('../src/supplier-order.js');
+ const {sortingPrintRows}=await import('../src/print-prep.js');
+ const {parseSalesPaste,planSalesPaste,applySalesPaste}=await import('../src/sales-paste.js');
+ const {billingAudit,confirmBilling,receiveFullCollection}=await import('../src/collection-workflow.js');
+ const {collectionPosition,report,validate,stockRemaining}=await import('../src/domain.js');
+ const {externalCashPosition,recordExternalCash,supplierPosition,recordSupplierPayment}=await import('../src/cash-settlement.js');
+ const f=fixture(),p=f.portal;
+ submit(p,body(p,{bread:section([{id:'melon',qty:2}])}),hash,demoNow);
+ p.catalog.categories[0].closed=true;
+ const batch=responseBatch(p,'bread',demoNow),o=opts(f);
+ const s=applyBatch(f.state,batch,p.catalog,o,previewBatch(f.state,batch,p.catalog,o)),r=s.rounds[0];
+ setSalesOrderQuantities(s,r.id,{melon:2});
+ assert.equal(deliveryTotals(s,r).reduce((sum,x)=>sum+x.qty,0),6);
+ for(const template of s.supplierTemplates){
+  const plan=planDispatch(s,r,template);assert.equal(plan.issues.length,0);
+  recordDispatch(s,{id:'proof-'+template.id,roundId:r.id,kind:template.kind,sentAt:new Date(demoNow).toISOString(),lines:plan.lines.map(x=>({productId:x.id,name:x.name,qty:x.qty,slicedQty:x.slicedQty||0})),pdf:'fictional-test-only'});
+ }
+ const sent=structuredClone(s.supplierDispatches);
+ r.planned=structuredClone(r.orders);r.status='納品済み';r.shortageConfirmation='none';r.invoice=600;
+ const sorted=sortingPrintRows(s,r);assert.match(JSON.stringify(sorted),/購入者A/);assert.match(JSON.stringify(sorted),/メロンパン/);
+ const txt='【購入者への振り分け】\nメロンパン 1個\n購入者B 1\n【支払い済み】\nメロンパン 1個 1';
+ const rows=parseSalesPaste(txt,s,r),saleOptions={date:r.date},salePlan=planSalesPaste(s,r.id,rows,saleOptions);
+ assert.deepEqual(salePlan.issues,[]);assert.deepEqual(salePlan.rowIssues,{});assert.deepEqual(salePlan.stockIssues,{});
+ assert.equal(salePlan.personal,170);assert.equal(salePlan.paid,170);
+ applySalesPaste(s,r.id,rows,saleOptions,'fictional-sale-batch',salePlan);
+ assert.equal(stockRemaining(s,s.stocks.find(x=>x.productId==='melon')),0);
+ const audits=billingAudit(s,r.id).buyers;assert.equal(audits.find(x=>x.buyerId==='sample-a').expected,680);assert.equal(audits.find(x=>x.buyerId==='sample-b').expected,590);
+ assert.equal(s.collectionEntries.length,0);
+ assert.equal(externalCashPosition(s,r).sales,170);assert.equal(externalCashPosition(s,r).received,0);
+ for(const a of audits){assert.equal(confirmBilling(s,r.id,a.buyerId,a.expected).status,'confirmed');receiveFullCollection(s,r.id,a.buyerId);assert.equal(collectionPosition(s,r.id,a.buyerId).balance,0);}
+ assert.equal(s.collectionEntries.reduce((n,x)=>n+x.received,0),1270);
+ recordExternalCash(s,r.id,170,'架空の現金受渡し',r.date,'fictional-cash');assert.equal(externalCashPosition(s,r).remaining,0);
+ recordSupplierPayment(s,r.id,600,r.date,'架空の仕入振込','fictional-supplier');assert.equal(supplierPosition(s,r).remaining,0);
+ const fiscal=report(s,'2026-04-01','2027-03-31',2026);
+ assert.equal(fiscal.revenue,1440);assert.equal(fiscal.cost,600);assert.equal(fiscal.profit,840);
+ assert.deepEqual(s.supplierDispatches,sent);validate(JSON.parse(JSON.stringify(s)));
+ assert.throws(()=>previewBatch(s,batch,p.catalog,o),/送付済み/);
+});
