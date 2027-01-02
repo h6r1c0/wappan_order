@@ -72,8 +72,16 @@ test('別票の対象期間と減数の受理は分けて照合し、未受理�
  const pending=await partitionSupplierTickets(s,r,[t]);
  assert.equal(pending.tickets[0].lines[0].qty,-1);
  assert.equal(pending.tickets[0].lines[0].ordered,4);
+ assert.deepEqual(pending.tickets[0].pendingReductions,[{productId:'special',dispatchId:'reduction'}]);
+ // Even when current demand equals the pre-reduction send, a pending
+ // supplier response remains visible and must not be treated as settled.
+ r.orders.a.quantities.special=2;
+ const equal=(await partitionSupplierTickets(s,r,[t])).tickets[0];
+ assert.deepEqual(equal.lines,[]);assert.equal(equal.pendingReductions.length,1);
+ r.orders.a.quantities.special=1;
  s.supplierDispatches[1].acceptedAt='2026-12-06T00:00:00Z';
  const accepted=await partitionSupplierTickets(s,r,[t]);
  assert.deepEqual(accepted.tickets[0].lines,[]);
+ assert.deepEqual(accepted.tickets[0].pendingReductions,[]);
  assert.equal(accepted.normal.find(x=>x.id==='bread').qty,1);
 });
