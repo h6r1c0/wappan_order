@@ -11,7 +11,7 @@ test('集金一覧は通常の12人を少ないスクロールで探せ、受取
  for(const b of s.buyers)r.orders[b.id]={name:b.name,quantities:{bread:1}};
  const shared={state:s,revision:0};await backend(context,shared);await login(page);
  await page.locator('.round-list-item').click();await page.locator('.stage-4 > .stage-trigger').click();
- expect(await page.locator('.stage-2').evaluate(x=>getComputedStyle(x).getPropertyValue('--work-accent').trim())).toBe('#285f96');
+ expect(await page.locator('.stage-2').evaluate(x=>getComputedStyle(x).getPropertyValue('--work-accent').trim())).toBe('#126BC7');
  const rows=page.locator('.collection-list > .collection-entry');await expect(rows).toHaveCount(12);
  const output=[];
  for(const width of [320,375,430,1280]){
@@ -49,7 +49,7 @@ test('4工程は閉じたとき落ち着いた灰色、開いた工程だけ状�
    await page.locator(`.stage-${n} > .stage-trigger`).click();
    const style=await page.locator(`.stage-${n} > .stage-trigger`).evaluate(el=>({image:getComputedStyle(el).backgroundImage,color:getComputedStyle(el).color,fill:getComputedStyle(el).backgroundColor}));
    expect(style.image).toBe('none');
-   expect(style.fill).toBe(['rgb(236, 246, 239)','rgb(237, 244, 251)','rgb(255, 243, 230)','rgb(255, 240, 240)'][n-1]);
+   expect(style.fill).toBe(['rgb(229, 248, 236)','rgb(229, 242, 255)','rgb(255, 240, 217)','rgb(255, 232, 234)'][n-1]);
     expect(style.color).not.toBe(closed.color);
     await page.locator(`.stage-${n} > .stage-trigger`).click();
   }
@@ -67,7 +67,7 @@ test('注文回の濃い左線と丸い状態、発注・貼り付けの密度�
   await page.setViewportSize({width,height:812});
   const round=page.locator('.round-list-item').first();
   const pencil=await round.evaluate(el=>({image:getComputedStyle(el,'::before').backgroundImage,fill:getComputedStyle(el,'::before').backgroundColor,width:parseFloat(getComputedStyle(el,'::before').width),radius:getComputedStyle(el.querySelector('.tag')).borderRadius}));
-  expect(pencil.image).toBe('none');expect(pencil.fill).toBe('rgb(38, 112, 74)');expect(pencil.width).toBeGreaterThanOrEqual(6);expect(pencil.radius).toBe('999px');
+  expect(pencil.image).toBe('none');expect(pencil.fill).toBe('rgb(25, 168, 93)');expect(pencil.width).toBeGreaterThanOrEqual(6);expect(pencil.radius).toBe('999px');
   await round.click();await page.locator('.stage-1 > .stage-trigger').click();
   const placement=await page.evaluate(()=>{const paste=document.querySelector('.batch-import-entry'),purpose=document.querySelector('.stage-1 .purpose-grid');return {paste:paste.getBoundingClientRect().top,purpose:purpose.getBoundingClientRect().top,precedes:!!(paste.compareDocumentPosition(purpose)&Node.DOCUMENT_POSITION_FOLLOWING)};});
   expect(placement.precedes).toBe(true);expect(placement.paste).toBeLessThan(placement.purpose);
