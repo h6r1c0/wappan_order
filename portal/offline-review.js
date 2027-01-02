@@ -5,6 +5,7 @@ import {categoryState,invitation} from './catalog.js';
 import {submit,responseBatch,ownReceipt} from './protocol.js';
 import {previewBatch,applyBatch,faxPreview} from './import.js';
 import {planDispatch,recordDispatch} from '../src/supplier-order.js';
+if(!crypto.randomUUID)crypto.randomUUID=()=>{const a=crypto.getRandomValues(new Uint8Array(16));a[6]=(a[6]&15)|64;a[8]=(a[8]&63)|128;const h=Array.from(a,x=>x.toString(16).padStart(2,'0')).join('');return h.replace(/^(........)(....)(....)(....)(............)$/,'$1-$2-$3-$4-$5');};
 const key='wappan-offline-fixture-20270102';let memory=fixture();
 function read(){try{return JSON.parse(localStorage.getItem(key))||structuredClone(memory);}catch{return structuredClone(memory);}}
 function write(d){memory=d;try{localStorage.setItem(key,JSON.stringify(d));}catch{}}
@@ -19,6 +20,7 @@ globalThis.fetch=async(path,opts={})=>{
   else if(path.startsWith('/api/staff')){
    if(auth!=='demo')throw Error('試作の係キーは demo です');
    if(path==='/api/staff')value=staffView(d);
+   else if(path.endsWith('/deadline')){if(b.revision!==d.revision)throw Error('再確認してください');const c=d.portal.catalog.categories.find(x=>x.id===b.category);if(!c||categoryState(c,d.now)!=='open'||!/^\d{4}-\d{2}-\d{2}$/.test(b.date||'')||!Number.isFinite(Date.parse(b.date))||b.date>d.portal.catalog.date)throw Error('変更可能な締切を確認してください');c.closesAt=b.date+c.closesAt.slice(10);c.date=b.date;d.state.rounds[0].orderDeadlines={...d.state.rounds[0].orderDeadlines,[c.id]:b.date};d.portal.catalog.version++;d.revision++;write(d);value=staffView(d);}
    else if(path.endsWith('/close')){const c=d.portal.catalog.categories.find(x=>x.id===b.category);if(!c||c.sent)throw Error('区分を確認してください');c.closed=true;d.portal.catalog.version++;d.revision++;write(d);value=staffView(d);}
    else if(path.endsWith('/preview')||path.endsWith('/import')){
     const batch=responseBatch(d.portal,b.category,d.now),options={...b.options,fixed:d.fixed},p=previewBatch(d.state,batch,d.portal.catalog,options);
@@ -35,7 +37,6 @@ globalThis.fetch=async(path,opts={})=>{
   return {ok:true,json:async()=>value};
  }catch(e){return {ok:false,json:async()=>({error:e.message})};}
 };
-if(!crypto.randomUUID)crypto.randomUUID=()=>{const a=crypto.getRandomValues(new Uint8Array(16));a[6]=(a[6]&15)|64;a[8]=(a[8]&63)|128;const h=Array.from(a,x=>x.toString(16).padStart(2,'0')).join('');return h.replace(/^(........)(....)(....)(....)(............)$/,'$1-$2-$3-$4-$5');};
 const staff=location.hash==='#staff';
 document.body.dataset.mode=staff?'staff':'buyer';document.getElementById('review-root').innerHTML=document.getElementById(staff?'staff-template':'buyer-template').innerHTML;
 if(staff)document.getElementById('key').value='demo';

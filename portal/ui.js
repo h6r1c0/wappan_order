@@ -4,7 +4,7 @@ const yen=n=>n==null?'価格確認中':n.toLocaleString('ja-JP')+'円';
 const message=s=>$('message').textContent=s;
 async function api(path,body,token=''){
  const res=await fetch(path,{method:body===undefined?'GET':'POST',headers:{'Content-Type':'application/json',...(token?{Authorization:'Bearer '+token}:{})},...(body===undefined?{}:{body:JSON.stringify(body)})});
- const json=await res.json();if(!res.ok)throw Error(json.error||'通信を確認してください');return json;
+ const json=await res.json();if(!res.ok){const e=Error(json.error||'通信を確認してください');e.definitive=res.status===409||res.status===403;throw e;}return json;
 }
 if(document.body.dataset.mode==='buyer')initBuyer().catch(e=>message(e.message));
 else initStaff();
@@ -39,7 +39,7 @@ async function initBuyer(){
    $('categories').append(details);
    const l=el('label',null,'pause-row'),cb=el('input');cb.type='checkbox';cb.checked=!!pause[cat.id];cb.disabled=cat.status!=='open';cb.onchange=()=>{pause[cat.id]=cb.checked;persist();};l.append(cb,el('span',cat.label+'を休む'+(cb.disabled?'（受付終了）':'')));$('pause-options').append(l);
   }
-  const all=el('button','受付中のすべてを休む','secondary');all.disabled=!open.length;all.onclick=()=>{open.forEach(x=>pause[x.id]=true);persist();draw();};$('pause-options').prepend(all);total();$('send').disabled=!open.length;
+  const all=el('button','受付中のすべてを休む','secondary');all.disabled=!open.length;all.onclick=()=>{open.forEach(x=>pause[x.id]=true);persist();draw();};$('pause-options').prepend(all);total();$('send').disabled=!open.length&&!pending;
   $('receipt').replaceChildren();
   if(receipt){$('receipt').append(el('strong','受付済み（試作）'),el('p','受付番号 '+receipt.orderId.slice(0,8)+' ・変更 '+receipt.revision+' 回目'));
    for(const s of Object.values(receipt.sections)){$('receipt').append(el('p',c.categories.find(x=>x.id===s.category)?.label||s.category));for(const l of s.lines)$('receipt').append(el('div',l.name+' × '+l.qty+'　'+yen(l.price==null?null:l.price*l.qty)));if(s.pause)$('receipt').append(el('div','今回の定期注文休止を希望'));if(s.note)$('receipt').append(el('div','補足：'+s.note));}
@@ -63,8 +63,8 @@ async function initBuyer(){
     pending={requestId:crypto.randomUUID(),orderId,name:$('name').value.trim(),expected:receipt?.revision||0,catalogId:c.id,version:c.version,changes};persist();
    }
    receipt=await api('/api/order',pending,secret);pending=null;persist();$('name').disabled=true;message('試作の受付が完了しました。');draw();
-  }catch(e){message('未受付・要確認：'+e.message+'。通信障害の場合は再送できます。');if(!/fetch|network|通信/i.test(e.message)){pending=null;persist();try{c=await api('/api/catalog');draw();}catch{}}}
-  finally{$('send').disabled=!c.categories.some(x=>x.status==='open');}
+  }catch(e){message('未受付・要確認：'+e.message+'。通信障害の場合は再送できます。');if(e.definitive||!pending){pending=null;persist();try{c=await api('/api/catalog');draw();}catch{}}}
+  finally{$('send').disabled=!c.categories.some(x=>x.status==='open')&&!pending;}
  };
 }
 function initStaff(){
@@ -73,11 +73,12 @@ function initStaff(){
  const render=()=>{
   $('staff-content').hidden=false;$('status').replaceChildren();$('category').replaceChildren();
   for(const c of v.catalog.categories){const row=el('div',null,'staff-row');row.append(el('strong',c.label+'：'+({open:'受付中',closed:'受付終了',sent:'送信済み'}[c.status])),el('span',c.date));
-   if(c.status==='open'){const b=el('button','受付終了（試作）','secondary');b.onclick=async()=>{try{v=await call('/close',{category:c.id});render();}catch(e){message(e.message);}};row.append(b);}
+   if(c.status==='open'){const date=el('input');date.type='date';date.value=c.date;date.setAttribute('aria-label',c.label+'の園内締切');const change=el('button','締切を変更','secondary');change.onclick=async()=>{try{v=await call('/deadline',{category:c.id,date:date.value,revision:v.revision});render();message('園内受付締切と案内文を更新しました。');}catch(e){message(e.message);}};row.append(date,change);const b=el('button','受付終了（試作）','secondary');b.onclick=async()=>{try{v=await call('/close',{category:c.id});render();}catch(e){message(e.message);}};row.append(b);}
    $('status').append(row);const o=el('option',c.label);o.value=c.id;o.disabled=c.status!=='closed';$('category').append(o);
   }
   const close=v.catalog.categories.find(c=>c.status==='closed');if(close)$('category').value=close.id;
   $('invite').value=v.invitation;$('fax').replaceChildren();
+  for(const x of v.imports||[])for(const w of x.wishes||[])if(!x.applied[w.id]){const b=el('button','仕入先確認済みとして再確認','secondary');b.onclick=()=>{opts.approveWishes.push(x.orderId+':'+w.id);$('category').value=x.category;$('preview').click();};$('fax').append(el('p','未確定の掲載外希望：'+w.name+' × '+w.qty),b);}
   for(const l of v.fax)$('fax').append(el('div',l.name+'　'+l.quantity+'販売単位','staff-row'));
   $('preview-result').replaceChildren();$('import').disabled=true;
  };

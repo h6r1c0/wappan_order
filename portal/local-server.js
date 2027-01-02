@@ -41,6 +41,9 @@ export function createDemoServer({dbPath=':memory:'}={}){
     if(!/^[0-9a-f]{64}$/.test(auth))throw Error('変更用情報が必要です');
     send(200,tx(d=>submit(d.portal,b,hash(auth),d.now)));return;
    }
+   if(path==='/api/staff/deadline'){
+    send(200,tx(d=>{if(b.revision!==d.revision)throw Error('再確認してください');const c=d.portal.catalog.categories.find(x=>x.id===b.category);if(!c||categoryState(c,d.now)!=='open'||!/^\d{4}-\d{2}-\d{2}$/.test(b.date||'')||!Number.isFinite(Date.parse(b.date))||new Date(b.date+'T00:00:00Z').toISOString().slice(0,10)!==b.date||b.date>d.portal.catalog.date)throw Error('変更可能な締切を確認してください');c.closesAt=b.date+c.closesAt.slice(10);c.date=b.date;d.state.rounds[0].orderDeadlines={...d.state.rounds[0].orderDeadlines,[c.id]:b.date};d.portal.catalog.version++;d.revision++;return staffView(d);}));return;
+   }
    if(path==='/api/staff/close'){
     send(200,tx(d=>{const c=d.portal.catalog.categories.find(x=>x.id===b.category);if(!c||c.sent)throw Error('区分を確認してください');c.closed=true;d.portal.catalog.version++;d.revision++;return staffView(d);}));return;
    }

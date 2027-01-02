@@ -32,3 +32,16 @@ test('専用注文ページ：購入者と係を分離、3幅で受付・変更�
   }finally{d.close();}
  }
 });
+test('本人確認用HTML：ファイルを開いて購入者/係の架空データ操作',async({page,browserName})=>{
+ const {execFileSync}=await import('node:child_process');const {mkdtempSync,rmSync}=await import('node:fs');const {tmpdir}=await import('node:os');const {join}=await import('node:path');const {pathToFileURL}=await import('node:url');
+ const folder=mkdtempSync(join(tmpdir(),'wappan-portal-')),file=join(folder,'review.html');
+ try{
+  execFileSync(process.execPath,['portal/build-review.mjs',file]);
+  await page.goto(pathToFileURL(file).href);await expect(page.locator('#date')).toContainText('2027/01/29');
+  await page.locator('#name').fill('購入者B');await page.locator('summary').filter({hasText:'パンの注文'}).click();
+  await page.getByRole('button',{name:'メロンパン 1個を増やす'}).click();await page.locator('#send').click();await expect(page.locator('#receipt')).toContainText('受付済み');
+  await page.locator('#switch-review').click();await expect(page.locator('#key')).toHaveValue('demo');await page.locator('#load').click();await expect(page.locator('#staff-content')).toBeVisible();
+  await page.locator('#status .staff-row').filter({hasText:'パン：'}).getByRole('button',{name:'受付終了（試作）'}).click();await page.locator('#preview').click();await expect(page.locator('#preview-result')).toContainText('購入者B');
+  await page.screenshot({path:`design-review/portal-${browserName}-offline-staff.png`,fullPage:true});
+ }finally{rmSync(folder,{recursive:true,force:true});}
+});

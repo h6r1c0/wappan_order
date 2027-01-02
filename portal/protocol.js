@@ -24,6 +24,11 @@ export function submit(portal,body,secretHash,now){
   const found=new Set(),lines=change.lines.map(x=>{
    const p=c.products.find(p=>p.id===x.id&&p.category===id);
    if(!p||found.has(x.id)||!Number.isSafeInteger(x.qty)||x.qty<1||x.qty>99)err('商品・数量を確認してください');found.add(x.id);
+   const old=previous?.sections[id]?.lines.find(l=>l.id===p.id);
+   if(old&&(old.price!==p.price||old.wish!==p.wish||JSON.stringify(old.pack)!==JSON.stringify(p.pack))){
+    if(old.qty!==x.qty)err('受付済み商品の価格・包装が変わりました。係にご相談ください');
+    return structuredClone(old);
+   }
    return {id:p.id,name:p.name,pack:p.pack,unitLabel:p.unitLabel,price:p.price,wish:p.wish,qty:x.qty};
   });
   sections[id]={category:id,lines,pause:change.pause,note:change.note,version:c.version,updatedAt:new Date(now).toISOString()};

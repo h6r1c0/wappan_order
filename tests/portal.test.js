@@ -85,3 +85,28 @@ test('実HTTP・SQLite隔離受付、係認証、別カテゴリー送信済み�
   assert.equal(d.read().state.rounds[0].orders['sample-a'].quantities.cookie,1);assert.equal(d.read().state.rounds[0].orders['sample-a'].quantities.melon,3);
  }finally{d.close();}
 });
+test('受付済み価格を保持し、価格変更後の数量増減を無断確定しない',()=>{
+ const p=fixture().portal;
+ const a=submit(p,body(p,{bread:section([{id:'melon',qty:1}])}),hash,demoNow);
+ p.catalog.products.find(x=>x.id==='melon').price=200;
+ p.catalog.version++;
+ const b=submit(p,body(p,{bread:section([{id:'melon',qty:1}],false,'補足')},{orderId:a.orderId,expected:1}),hash,demoNow);
+ assert.equal(b.sections.bread.lines[0].price,170);
+ assert.throws(()=>submit(p,body(p,{bread:section([{id:'melon',qty:2}])},{orderId:a.orderId,expected:2}),hash,demoNow),/価格・包装/);
+});
+test('締切変更後に古い画面は拒否、再案内は同一日付、収集後は再変更不可',async()=>{
+ const d=createDemoServer();await new Promise(r=>d.server.listen(0,'127.0.0.1',r));const base='http://127.0.0.1:'+d.server.address().port;
+ const req=async(path,b,token)=>{const res=await fetch(base+path,{method:b?'POST':'GET',headers:{'Content-Type':'application/json',...(token?{Authorization:'Bearer '+token}:{})},...(b?{body:JSON.stringify(b)}:{})});return {status:res.status,value:await res.json()};};
+ try{
+  const c=(await req('/api/catalog')).value,key=randomBytes(32).toString('hex');
+  const old=body({catalog:c},{bread:section([{id:'melon',qty:1}])});
+  const altered=await req('/api/staff/deadline',{category:'bread',date:'2027-01-19',revision:0},d.token);
+  assert.equal(altered.status,200);assert.match(altered.value.invitation,/1\/19/);assert.equal(altered.value.catalog.categories[0].date,'2027-01-19');
+  assert.equal((await req('/api/order',old,key)).status,409);
+  const p=(await req('/api/catalog')).value;const b=body({catalog:p},{bread:section([{id:'melon',qty:1}])});
+  const results=await Promise.all([req('/api/order',b,key),req('/api/order',b,key)]);assert.deepEqual(results[0],results[1]);
+  await req('/api/staff/close',{category:'bread'},d.token);
+  assert.equal((await req('/api/staff/deadline',{category:'bread',date:'2027-01-20',revision:2},d.token)).status,409);
+  assert.deepEqual(await req('/api/order',b,key),results[0]);assert.equal(d.read().portal.history.length,1);
+ }finally{d.close();}
+});
