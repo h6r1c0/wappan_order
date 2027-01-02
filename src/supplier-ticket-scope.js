@@ -1,4 +1,4 @@
-import {neededLines,packSpec,validDate} from './supplier-order.js';
+import {neededLines,packSpec,validDate,pendingDispatchReduction} from './supplier-order.js';
 import {procurementGroup} from './procurement-groups.js';
 
 // Seasonal source applicability is separate from the normal-sheet selector,
@@ -65,5 +65,6 @@ export async function partitionSupplierTickets(state,round,tickets=[]){
     const assigned=assignments.get(id);
     if(assigned)buckets.get(assigned).push(l);else normal.push(l);
   }
-  return {normal,tickets:normalized.map(t=>({...t,lines:buckets.get(t.id)}))};
+  return {normal,tickets:normalized.map(t=>({...t,lines:buckets.get(t.id),
+    pendingReductions:t.productIds.flatMap(productId=>pendingDispatchReduction(state,round,productId).map(dispatchId=>({productId,dispatchId}))) }))};
 }
