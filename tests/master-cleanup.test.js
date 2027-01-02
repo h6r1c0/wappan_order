@@ -92,3 +92,29 @@ test('期間限定商品同士でも対象月・注文回が異なれば、同�
  next.roundId='first';
  retireConfirmedMasterDuplicate(s,options);assert.equal(old.active,false);assert.equal(old.retiredDuplicate,next.id);
 });
+
+test('重複整理の連鎖で過去の定番・包装を見失わない',async()=>{
+ const {retireConfirmedMasterDuplicate}=await import('../src/master-identity.js');
+ const s=initialState();
+ const first={id:'chain-first',name:'架空パン 3個',category:'パン',active:true,lifecycle:'permanent'};
+ const middle={...first,id:'chain-middle',name:'架空パン 3個入り'};
+ const next={...first,id:'chain-next',name:'架空パン(涼) 3個'};
+ s.products.push(first,middle,next);
+ retireConfirmedMasterDuplicate(s,{primaryId:middle.id,oldId:first.id,evidence:'架空の確認'});
+ // Model a later, independently edited active period. Do not propagate it
+ // backwards through the earlier confirmed permanent association.
+ middle.lifecycle='once';middle.importMonth='2026-11';
+ next.lifecycle='once';next.importMonth='2026-11';
+ const opt={oldId:middle.id,primaryId:next.id,evidence:'架空の確認'};
+ const before=structuredClone(s);
+ assert.throws(()=>retireConfirmedMasterDuplicate(s,opt),/取扱期間/);
+ assert.deepEqual(s,before);
+ next.lifecycle='permanent';delete next.importMonth;
+ first.name='架空パン 4個';const mismatch=structuredClone(s);
+ assert.throws(()=>retireConfirmedMasterDuplicate(s,opt),/販売単位/);
+ assert.deepEqual(s,mismatch);
+ first.name='架空パン 3個';
+ retireConfirmedMasterDuplicate(s,opt);
+ assert.equal(first.retiredDuplicate,next.id);assert.equal(middle.retiredDuplicate,next.id);
+ assert.equal(productAvailable(next,'2027-01-15'),true);
+});
