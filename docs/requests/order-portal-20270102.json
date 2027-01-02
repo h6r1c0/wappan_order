@@ -1,0 +1,48 @@
+{
+  "source": "2027-01-02 本人確定指示（1–25）",
+  "purpose": "購入者受付と係の一括処理を安全に連携する独立試作",
+  "targets": [
+    {
+      "id": "WAP-0136",
+      "ledgerRef": "WAP-0136",
+      "ledgerDigest": "332f5cee559813e6249ebb042cebb6b498bdf2884df571f2af0fb53159d7470c"
+    },
+    {
+      "id": "WAP-0137",
+      "ledgerRef": "WAP-0137",
+      "ledgerDigest": "166e9b956e62a2cd63b12ae291cfc413141c1b931d3e4d64c544bf178ef22141"
+    },
+    {
+      "id": "WAP-0138",
+      "ledgerRef": "WAP-0138",
+      "ledgerDigest": "4891379ec49575917b9ae84b6ce0051000b5f2266b56ea97c31b0216adf0d0f8"
+    },
+    {
+      "id": "WAP-0139",
+      "ledgerRef": "WAP-0139",
+      "ledgerDigest": "9e970f259bf2fc77747ca747d711d3c1eab17b3bb476af717beed40ce48493f0"
+    },
+    {
+      "id": "WAP-0140",
+      "ledgerRef": "WAP-0140",
+      "ledgerDigest": "6f18e628386bfbca738915aee44f270d88124f0d11c7356a95d9c2627d346c67"
+    },
+    {
+      "id": "WAP-0141",
+      "ledgerRef": "WAP-0141",
+      "ledgerDigest": "4e329a57fd022758bf8d29c68e489eb58b2f0dfdf6f617a997ae0d531a7e02cd"
+    },
+    {
+      "id": "WAP-0142",
+      "ledgerRef": "WAP-0142",
+      "ledgerDigest": "1550e54e85ff99a5ac14136b2836430308c8033020a86d5a5fe91b6a54d36baf"
+    }
+  ],
+  "related": [
+    {
+      "id": "WAP-0134",
+      "reason": "既存デザイン維持"
+    }
+  ],
+  "deferred": []
+}

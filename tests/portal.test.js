@@ -1,0 +1,87 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {randomUUID,randomBytes,createHash} from 'node:crypto';
+import {fixture,demoNow} from '../portal/fixture.js';
+import {submit,ownReceipt,responseBatch} from '../portal/protocol.js';
+import {previewBatch,applyBatch,faxPreview} from '../portal/import.js';
+import {makeCatalog,invitation} from '../portal/catalog.js';
+import {createDemoServer} from '../portal/local-server.js';
+import {roundRevenue} from '../src/domain.js';
+const id=()=>randomUUID(),hash='mock-secret-hash';
+const body=(p,changes,over={})=>({requestId:id(),orderId:id(),name:'購入者A',catalogId:p.catalog.id,version:p.catalog.version,expected:0,changes,...over});
+const section=(lines=[],pause=false,note='')=>({lines,pause,note});
+const opts=f=>({fixed:f.fixed});
+test('注文票順・通常包装・掲載外希望・価格のみの投影',()=>{
+ const f=fixture(),c=f.portal.catalog;
+ assert.deepEqual(c.products.filter(p=>p.category==='bread'&&p.listed).map(p=>p.id),['heidi','walnut','melon']);
+ assert.equal(c.products.find(p=>p.id==='season').wish,true);assert.equal(c.products.some(p=>p.id==='special'),false);
+ assert.equal(JSON.stringify(c).includes('cost'),false);assert.equal(JSON.stringify(c).includes('購入者'),false);
+ const msg=invitation([c],{now:demoNow,urlFor:()=> 'URL'});assert.match(msg,/1\/13/);assert.match(msg,/1\/20/);assert.doesNotMatch(msg,/1\/15|1\/22/);
+});
+test('二重送信・本人変更キー・古いversion・カテゴリー独立・締切',()=>{
+ const {portal:p}=fixture(),b=body(p,{bread:section([{id:'walnut',qty:2}]),sweets:section([{id:'cookie',qty:1}])});
+ const r=submit(p,b,hash,demoNow);assert.deepEqual(submit(p,b,hash,demoNow),r);assert.equal(p.history.length,1);
+ assert.throws(()=>ownReceipt(p,r.orderId,'wrong'),/見つかりません/);
+ assert.throws(()=>submit(p,{...b,requestId:id(),expected:1},'wrong',demoNow),/変更用/);
+ p.catalog.categories.find(x=>x.id==='sweets').closed=true;p.catalog.version++;
+ assert.throws(()=>submit(p,{...b,requestId:id(),expected:1},hash,demoNow),/更新/);
+ assert.throws(()=>submit(p,body(p,{sweets:section([])},{orderId:r.orderId,expected:1}),hash,demoNow),/受付終了/);
+ const n=submit(p,body(p,{bread:section([])},{orderId:r.orderId,expected:1}),hash,demoNow);
+ assert.deepEqual(n.sections.sweets,r.sections.sweets);assert.equal(n.sections.bread.lines.length,0);
+ assert.throws(()=>submit(p,body(p,{bread:section([{id:'melon',qty:1}])}),hash,Date.parse('2027-01-21T00:00:00+09:00')),/受付終了/);
+});
+test('休止だけ・本人照合・未回答固定継続・手入力と金銭保護・再取込・希望確認',()=>{
+ const f=fixture(),p=f.portal;
+ const a=submit(p,body(p,{bread:section([{id:'heidi',qty:2},{id:'wish',qty:1}],true)}),hash,demoNow);
+ p.catalog.categories[0].closed=true;
+ const batch=responseBatch(p,'bread',demoNow);
+ const before=structuredClone(f.state);
+ let q=previewBatch(f.state,batch,p.catalog,opts(f));assert.equal(q.held.length,1);assert.equal(q.changes.length,0);
+ let o={...opts(f),pauseVerified:[a.orderId]};q=previewBatch(f.state,batch,p.catalog,o);assert.equal(q.held.length,0);assert.equal(q.proposals[0].wishes.length,1);
+ let next=applyBatch(f.state,batch,p.catalog,o,q);
+ assert.deepEqual(f.state,before);assert.equal(next.rounds[0].orders['sample-a'].quantities.walnut,0);assert.equal(next.rounds[0].orders['sample-a'].quantities.heidi,2);assert.equal(next.rounds[0].orders['sample-b'].quantities.cookie,1);
+ assert.equal(next.rounds[0].orders['sample-a'].quantities.wish,undefined);assert.equal(roundRevenue(next.rounds[0]),1160);
+ assert.equal(previewBatch(next,batch,p.catalog,o).proposals.length,0);
+ o={...o,approveWishes:[a.orderId+':wish']};q=previewBatch(next,batch,p.catalog,o);assert.equal(q.held.length,0);
+ next=applyBatch(next,batch,p.catalog,o,q);assert.equal(next.rounds[0].orders['sample-a'].quantities.wish,1);
+ assert.equal(faxPreview(next,next.rounds[0]).find(x=>x.productId==='heidi').quantity,2);
+ for(const k of ['buyers','products','sales','stocks','collectionEntries','supplierPayments','history'])assert.deepEqual(next[k],before[k]);
+});
+test('異なる注文を自動統合しない・誤価格を保留・部分成功',()=>{
+ const f=fixture(),p=f.portal;
+ submit(p,body(p,{bread:section([{id:'melon',qty:1}])}),hash,demoNow);
+ submit(p,body(p,{bread:section([{id:'heidi',qty:1}])}),hash,demoNow);
+ submit(p,body(p,{bread:section([{id:'melon',qty:1}])},{name:'購入者B'}),hash,demoNow);
+ p.catalog.categories[0].closed=true;const b=responseBatch(p,'bread',demoNow);
+ let q=previewBatch(f.state,b,p.catalog,opts(f));assert.equal(q.held.length,2);assert.equal(q.proposals.length,1);
+ let next=applyBatch(f.state,b,p.catalog,opts(f),q);assert.equal(next.rounds[0].orders['sample-b'].quantities.melon,1);
+ q=previewBatch(next,b,p.catalog,opts(f));assert.equal(q.held.length,2);assert.equal(q.proposals.length,0);
+ const bad=structuredClone(b);bad.responses=[bad.responses[2]];bad.responses[0].section.lines[0].price=1;assert.equal(previewBatch(f.state,bad,p.catalog,opts(f)).held.length,1);
+});
+test('例外締切、未準備用紙の掲載順未確定を停止',()=>{
+ const f=fixture(),r=f.state.rounds[0];r.orderDeadlines={bread:'2027-01-18',exceptions:[{label:'限定',date:'2027-01-13'}]};
+ assert.throws(()=>makeCatalog(f.state,r,{catalogId:'a',version:1}),/別締切/);
+ r.orderDeadlines={bread:'2027-01-18'};const c=makeCatalog(f.state,r,{catalogId:'a',version:1,specialOnlyIds:['special']});assert.equal(c.categories[0].date,'2027-01-18');
+ f.state.supplierTemplates[0].rows.push({name:'架空の未登録パン'});assert.throws(()=>makeCatalog(f.state,r,{catalogId:'a',version:1}),/未照合/);
+});
+test('実HTTP・SQLite隔離受付、係認証、別カテゴリー送信済みと取込',async()=>{
+ const d=createDemoServer();await new Promise(r=>d.server.listen(0,'127.0.0.1',r));const base='http://127.0.0.1:'+d.server.address().port;
+ const key=randomBytes(32).toString('hex');const req=async(path,b,token)=>{const res=await fetch(base+path,{method:b?'POST':'GET',headers:{'Content-Type':'application/json',...(token?{Authorization:'Bearer '+token}:{})},...(b?{body:JSON.stringify(b)}:{})});return {status:res.status,value:await res.json()};};
+ try{
+  const c=(await req('/api/catalog')).value;assert.equal((await req('/api/staff')).status,403);
+  let b=body({catalog:c},{bread:section([{id:'melon',qty:2}]),sweets:section([{id:'cookie',qty:1}])});
+  const a=await req('/api/order',b,key);assert.equal(a.status,200);assert.deepEqual(await req('/api/order',b,key),a);
+  assert.equal((await req('/api/order/'+b.orderId,undefined,'bad')).status,409);
+  assert.equal((await req('/api/staff/close',{category:'sweets'},d.token)).status,200);
+  const v=await req('/api/staff/preview',{category:'sweets'},d.token);assert.equal(v.status,200);assert.equal(v.value.preview.changes[0].after,1);
+  assert.equal((await req('/api/staff/import',{category:'sweets',...v.value},d.token)).status,200);
+  const s=await req('/api/staff/sent',{category:'sweets'},d.token);assert.equal(s.status,200,JSON.stringify(s));
+  assert.equal(s.value.dispatches.length,1);assert.equal(s.value.catalog.categories[1].status,'sent');
+  const catalog=(await req('/api/catalog')).value;
+  const change=body({catalog},{bread:section([{id:'melon',qty:3}])},{orderId:b.orderId,expected:1});
+  assert.equal((await req('/api/order',change,key)).status,200);
+  await req('/api/staff/close',{category:'bread'},d.token);const br=await req('/api/staff/preview',{category:'bread'},d.token);assert.equal(br.status,200,JSON.stringify(br));assert.equal(br.value.preview.changes[0].after,3);
+  const imported=await req('/api/staff/import',{category:'bread',...br.value},d.token);assert.equal(imported.status,200,JSON.stringify(imported));
+  assert.equal(d.read().state.rounds[0].orders['sample-a'].quantities.cookie,1);assert.equal(d.read().state.rounds[0].orders['sample-a'].quantities.melon,3);
+ }finally{d.close();}
+});
