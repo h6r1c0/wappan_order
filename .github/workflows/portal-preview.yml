@@ -4,7 +4,7 @@ on:
     paths:
       - 'portal/**'
       - 'tests/browser/portal.spec.js'
-      - 'tests/portal.test.js'
+      - 'tests/portal*.test.js'
       - '.github/workflows/portal-preview.yml'
 permissions:
   contents: read
@@ -18,7 +18,7 @@ jobs:
           node-version: 24
           cache: npm
       - run: npm ci
-      - run: node --test tests/portal.test.js
+      - run: node --test tests/portal*.test.js
       - run: npx playwright install --with-deps chromium webkit
       - run: npx playwright test --browser chromium tests/browser/portal.spec.js
       - run: npx playwright test --browser webkit tests/browser/portal.spec.js
