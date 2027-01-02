@@ -93,9 +93,9 @@ async function backend(context, shared) {
     return json({});
   });
 }
-async function login(page) {
+async function login(page, path = "/") {
   await page.clock.setFixedTime(new Date('2026-09-15T03:00:00Z'));
-  await page.goto("/");
+  await page.goto(path);
   await qaFont(page);
   await page
     .getByLabel("メールアドレス", { exact: true })

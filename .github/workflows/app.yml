@@ -58,6 +58,7 @@ jobs:
       - run: npx playwright test --browser webkit tests/browser/flat-design.spec.js
       - run: npx playwright test --browser chromium tests/browser/bright-design.spec.js
       - run: npx playwright test --browser webkit tests/browser/bright-design.spec.js
+      - run: npx playwright test --browser webkit tests/browser/confirmed-correction-review.spec.js
       - run: npx playwright test
       - run: npx playwright test --browser webkit tests/browser/supplier-order.spec.js
       - run: npm run build

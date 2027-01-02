@@ -1,4 +1,5 @@
 import {SALES_PASTE_DESCRIPTION} from './sales-paste.js';
+import {saveConfirmedCorrection} from './confirmed-correction-save.js';
 import React, { useEffect, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { client, configured, readWorkspace, writeWorkspace } from "./store";
@@ -99,6 +100,22 @@ function App() {
     window.addEventListener("beforeunload", handler);
     return () => window.removeEventListener("beforeunload", handler);
   }, [saving]);
+  // Explicit fixture-only route. Never activate for a real Supabase URL,
+  // a production build, or a normal preview.
+  const isolatedCorrectionSave = import.meta.env.DEV &&
+    import.meta.env.VITE_SUPABASE_URL === 'https://test.supabase.co' &&
+    import.meta.env.VITE_SUPABASE_ANON_KEY === 'test-public-key' &&
+    new URLSearchParams(location.search).get('isolated-correction-save')==='1'
+    ? async (intent) => {
+      if(lock.current)throw Error('保存中です');
+      lock.current=true;setSaving(true);
+      try{
+        const saved=await saveConfirmedCorrection({read:readWorkspace,write:writeWorkspace},intent);
+        setState(saved.state);setRevision(saved.revision);revisionRef.current=saved.revision;
+        setNewer(false);return saved.entry;
+      }catch(e){if(e.conflict)setNewer(true);throw e;}
+      finally{lock.current=false;setSaving(false);}
+    }:null;
   const save = async (change, description) => {
     if (lock.current) return false;
     lock.current = true;
@@ -250,7 +267,7 @@ function App() {
       ) : recovery ? (
         <PasswordReset done={() => setRecovery(false)} notify={notify} />
       ) : (
-        <AppContext.Provider value={{ state, save, notify, saving, revision }}>
+        <AppContext.Provider value={{ state, save, notify, saving, revision, isolatedCorrectionSave }}>
           <div className={`sync ${saving || loading || newer || !state ? '' : 'sync-idle'}`}>
             <span>
               {saving

@@ -74,6 +74,14 @@ export function supplierLineKind(state,round,line) {
   const matches=new Set((state.supplierTemplates||[]).filter(t=>supplierTemplateAvailable(t,round.date.slice(0,7))&&t.rows.some(row=>productFamily(row.name)===family)).map(t=>t.kind));
   return matches.size===1?[...matches][0]:(round.products.find(p=>p.id===line.id)?.category==='焼き菓子'?'sweets':'bread');
 }
+// Pending reductions are not supplier acceptance. A new increase may also
+// be incorrect if the original reduction is later accepted. Match confirmed
+// procurement aliases, not similar names; do not block unrelated products.
+export function pendingDispatchReduction(state,round,productId){
+  const key=id=>procurementGroup(round,id)?.primaryId||id;
+  return (state.supplierDispatches||[]).filter(d=>d.roundId===round.id&&d.status==='sent'&&!d.acceptedAt&&d.lines?.some(l=>l.qty<0&&key(l.productId)===key(productId))).map(d=>d.id);
+}
+
 export function planDispatch(state,round,template,selectedIds=null,mappingOverrides={}){
   if(!template||!Array.isArray(template.rows)||!template.pdf)throw Error('この納品日に使う注文書PDFを選んでください');
   if(/季節菓子/.test(template.name||''))throw Error('季節菓子の別用紙は記入位置を未確認です。自動発注書には使えません');
@@ -101,8 +109,8 @@ export function planDispatch(state,round,template,selectedIds=null,mappingOverri
     if(line.unknownCut){issues.push(`${line.name}：過去の送付記録のスライス内訳が未確認です。再発注せず確認してください`);continue;}
     const slice=line.slicedQty||0,normal=line.qty-slice;
     if(slice*normal<0){issues.push(`${line.name}：通常とスライスの増減が逆方向です。先方への変更連絡を確認してください`);continue;}
+    if(pendingDispatchReduction(state,round,line.id).length){issues.push(`${line.name}：減数の連絡を送付済みです。先方の回答を記録してください`);continue;}
     if(line.qty<0){
-      if((state.supplierDispatches||[]).some(d=>d.roundId===round.id&&d.status==='sent'&&!d.acceptedAt&&d.lines.some(x=>x.productId===line.id&&x.qty<0)))issues.push(`${line.name}：減数の連絡を送付済みです。先方の回答を記録してください`);
       notes.push(`${line.name}：送付済み${line.ordered}注文単位から${-line.qty}注文単位の減数・取消をご相談します。${slice?`（うちスライス ${-slice}注文単位）`:''}`);continue;
     }
     if(line.ordered>0)notes.push(`先日注文しました${line.name}${line.ordered}注文単位に加え、${line.qty}注文単位を追加でお願いいたします。合計${line.ordered+line.qty}注文単位です。`);
@@ -146,9 +154,11 @@ export function dispatchCautions(round,settings,plan,asOf){
 
 export function recordDispatch(state,entry){
   if(state.supplierDispatches?.some(x=>x.id===entry.id))throw Error('この発注書は送付済みです');
-  if(!state.rounds.some(r=>r.id===entry.roundId))throw Error('注文回が見つかりません');
+  const round=state.rounds.find(r=>r.id===entry.roundId);
+  if(!round)throw Error('注文回が見つかりません');
   if(!entry.pdf||!entry.lines?.length||entry.issues?.length)throw Error('未確認の発注書は送付済みにできません');
   if(entry.lines.some(x=>!Number.isSafeInteger(x.qty)||!x.productId))throw Error('発注数量を確認してください');
+  if(entry.lines.some(x=>pendingDispatchReduction(state,round,x.productId).length))throw Error('減数の連絡を送付済みです。先方の回答を記録してください');
   // A second device may have saved a different dispatch after this PDF was made.
   // Keep the exact sent snapshot, but never add it twice against a newer baseline.
   const ordered=new Map();

@@ -96,3 +96,31 @@ test('販売の残数とおやつ仕分けを一覧に出しても、確定済�
  assert.ok(summary.includes('おやつの仕分け途中'));
  assert.equal(collectionDueItems(s,r.id,'hori').items.find(x=>x.roundId===r.id).balance,430);
 });
+
+test('実績・練習区分は未収繰越終了、再読込、後日回収の進捗と独立する',async()=>{
+ const {report}=await import('../src/domain.js');
+ for(const isTest of [false,true]){
+  let {s,r}=fixture();r.test=isTest;
+  const before=structuredClone(r.orders);
+  const inReport=()=>report(s,'2026-04-01','2027-03-31',2026).rows.some(x=>x.id===r.id);
+  assert.equal(inReport(),!isTest);
+  assert.equal(roundProgress(s,r).status,'集金中');
+  const close=closeRoundWithCarry(s,r.id);
+  assert.equal(roundProgress(s,r).status,'完了');
+  assert.equal(roundProgress(s,r).carry,true);
+  assert.equal(r.test,isTest);
+  assert.equal(s.collectionEntries.length,0);
+  assert.equal(inReport(),!isTest);
+  s=JSON.parse(JSON.stringify(s));r=s.rounds.find(x=>x.id===r.id);
+  assert.equal(r.test,isTest);assert.equal(r.collectionClose.id,close.id);
+  const next=newRound(s,'2026-10-16',isTest);s.rounds.push(next);
+  receiveDueItem(s,next.id,'hori',`round:${r.id}:hori`);
+  assert.equal(r.test,isTest);assert.equal(next.test,isTest);
+  assert.deepEqual(r.orders,before);
+  assert.equal(roundProgress(s,r).status,'完了');
+  assert.equal(roundProgress(s,r).carry,false);
+  assert.equal(s.collectionEntries.length,1);
+  assert.equal(inReport(),!isTest);
+  validate(s);
+ }
+});
