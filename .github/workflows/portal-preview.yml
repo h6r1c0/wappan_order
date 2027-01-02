@@ -19,6 +19,7 @@ jobs:
           cache: npm
       - run: npm ci
       - run: node --test tests/portal*.test.js
+      - run: node portal/build-review.mjs /tmp/portal-review.html
       - run: npx playwright install --with-deps chromium webkit
       - run: npx playwright test --browser chromium tests/browser/portal.spec.js
       - run: npx playwright test --browser webkit tests/browser/portal.spec.js
