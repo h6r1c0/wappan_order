@@ -130,6 +130,10 @@ test('既存の販売・おやつ・FAX・納品数量と欠品連絡をつな�
 test('受付から既存仕分け・販売貼付・請求・現金・仕入振込・年度実績まで架空記録で通す',async()=>{
  const {setSalesOrderQuantities,deliveryTotals}=await import('../src/commerce.js');
  const {planDispatch,recordDispatch}=await import('../src/supplier-order.js');
+ const {renderSupplierPdf,toBase64}=await import('../src/supplier-pdf.js');
+ const {PDFDocument}=await import('pdf-lib');
+ const {getDocument}=await import('pdfjs-dist/legacy/build/pdf.mjs');
+ const fs=await import('node:fs/promises');
  const {sortingPrintRows}=await import('../src/print-prep.js');
  const {parseSalesPaste,planSalesPaste,applySalesPaste}=await import('../src/sales-paste.js');
  const {billingAudit,confirmBilling,receiveFullCollection}=await import('../src/collection-workflow.js');
@@ -144,7 +148,17 @@ test('受付から既存仕分け・販売貼付・請求・現金・仕入振�
  assert.equal(deliveryTotals(s,r).reduce((sum,x)=>sum+x.qty,0),6);
  for(const template of s.supplierTemplates){
   const plan=planDispatch(s,r,template);assert.equal(plan.issues.length,0);
-  recordDispatch(s,{id:'proof-'+template.id,roundId:r.id,kind:template.kind,sentAt:new Date(demoNow).toISOString(),lines:plan.lines.map(x=>({productId:x.id,name:x.name,qty:x.qty,slicedQty:x.slicedQty||0})),pdf:'fictional-test-only'});
+  // Synthetic blank input, NOT a supplier original. Verify the existing PDF
+  // renderer and exact quantity positions; the real form remains untested here.
+  const source=await PDFDocument.create();source.addPage([841.89,595.28]);
+  const sheet={...template,pdf:toBase64(await source.save())};
+  const pdf=await renderSupplierPdf(sheet,plan,{customer:'架空の父母の会',greeting:'確認用'},r.date,{fontBytes:await fs.readFile('src/assets/fonts/NotoSansJP-Regular.ttf')});
+  assert.equal((await PDFDocument.load(pdf)).getPageCount(),1);
+  const doc=await getDocument({data:new Uint8Array(pdf)}).promise;
+  const texts=(await (await doc.getPage(1)).getTextContent()).items;
+  for(const placement of plan.placements){const row=sheet.rows.find(x=>x.id===placement.rowId);assert.ok(texts.some(t=>t.str===String(placement.qty)&&Math.abs(t.transform[4]-(row.qtyX-4))<1&&Math.abs(t.transform[5]-(595.28-row.y-2))<1),'quantity position');}
+  await doc.destroy();
+  recordDispatch(s,{id:'proof-'+template.id,roundId:r.id,kind:template.kind,sentAt:new Date(demoNow).toISOString(),lines:plan.lines.map(x=>({productId:x.id,name:x.name,qty:x.qty,slicedQty:x.slicedQty||0,orderedBefore:x.ordered,orderedCutBefore:x.orderedCut})),pdf:toBase64(pdf)});
  }
  const sent=structuredClone(s.supplierDispatches);
  r.planned=structuredClone(r.orders);r.status='納品済み';r.shortageConfirmation='none';r.invoice=600;
