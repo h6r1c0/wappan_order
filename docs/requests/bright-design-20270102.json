@@ -1,0 +1,18 @@
+{
+  "source": "2027-01-02 本人確定指示",
+  "purpose": "単色化後の配色と注文回一覧の改善",
+  "targets": [
+    {
+      "id": "WAP-0135",
+      "ledgerRef": "WAP-0135",
+      "ledgerDigest": "50c73de05e5fd0e0c8b04e47dee7d50b2244736300b9353bdad97a67d6fa076a"
+    }
+  ],
+  "deferred": [
+    {
+      "id": "WAP-0134",
+      "reason": "公開済みの質感・表紙保護を維持",
+      "next": "新候補の回帰試験"
+    }
+  ]
+}
