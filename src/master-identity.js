@@ -45,6 +45,14 @@ export function retireConfirmedMasterDuplicate(state,{primaryId,oldId,evidence})
    return false;
  });
  const family=[old,...ancestors];
+ // Recheck already retired ancestors too: later edits to the active ID
+ // must not silently narrow an earlier confirmed chain or change its pack.
+ for(const p of ancestors){
+   assertContinuingAvailability(p,primary);
+   // A historical label may omit the unit entirely; the existing
+   // confirmed relationship is sufficient unless explicit units conflict.
+   if(!samePack(p.sourceName||p.name,{name:primary.name,sourceName:primary.sourceName}))throw Error('旧商品履歴の販売単位を確認してください');
+ }
  const priorIds=new Set(family.map(p=>p.id));
  if(state.buyers.some(b=>b.fixed?.some(f=>priorIds.has(f.productId))))throw Error('旧商品IDの定期注文を先に確認してください');
  if(family.some(p=>knownDistinctProducts(primary,p)))throw Error('確認済みの別商品は統合できません');
