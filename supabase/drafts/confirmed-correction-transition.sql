@@ -9,6 +9,31 @@ returns boolean language sql immutable set search_path='' as $$
 $$;
 revoke all on function wappan_private.confirmed_correction_round_ref(jsonb,text) from public,anon,authenticated;
 
+-- Derive the pre-delivery order quantities from stored source rows; do not
+-- trust the client's proposed aggregate or the display in the audit.
+create function wappan_private.confirmed_correction_quantities(d jsonb,r jsonb,ids text[])
+returns jsonb language sql immutable set search_path='' as $$
+ with sources as (
+  select (o.value->'quantities'->>p.id)::bigint n,'personal' kind
+  from jsonb_each(r->'orders') o cross join unnest(ids) p(id)
+  union all
+  select (st->>'qty')::bigint,case when st->>'channel'='external' then 'external' else 'onsite' end
+  from jsonb_array_elements(coalesce(d->'stocks','[]'::jsonb)) st
+  where st->>'roundId'=r->>'id' and coalesce(st->>'productId',st->>'id')=any(ids)
+    and coalesce(st->>'sourceStockId','')='' and coalesce(st->>'sourceOrderTransferId','')='' and coalesce(st->>'eventId','')=''
+  union all
+  select (l->>'qty')::bigint,'event' from jsonb_array_elements(coalesce(d->'events','[]'::jsonb)) e,
+    jsonb_array_elements(coalesce(e->'lines','[]'::jsonb)) l
+  where e->>'roundId'=r->>'id' and coalesce(l->>'productId',l->>'id')=any(ids)
+ ), counts as (select coalesce(sum(n) filter (where kind='personal'),0) personal,
+  coalesce(sum(n) filter (where kind='onsite'),0) onsite,
+  coalesce(sum(n) filter (where kind='external'),0) external,
+  coalesce(sum(n) filter (where kind='event'),0) event from sources)
+ select jsonb_build_object('personal',personal,'sales',onsite+external,'snack',event,
+  'qty',personal+onsite+external+event,'onsite',onsite,'external',external,'event',event) from counts
+$$;
+revoke all on function wappan_private.confirmed_correction_quantities(jsonb,jsonb,text[]) from public,anon,authenticated;
+
 create function wappan_private.check_confirmed_correction_transition(before_data jsonb, after_data jsonb)
 returns void language plpgsql set search_path='' as $$
 declare old_round jsonb; new_round jsonb; old_log jsonb; new_log jsonb;
@@ -16,7 +41,7 @@ declare old_round jsonb; new_round jsonb; old_log jsonb; new_log jsonb;
  old_groups jsonb; new_groups jsonb; old_prices jsonb; new_prices jsonb;
  old_product jsonb; new_product jsonb; primary_product jsonb; expected_price_record jsonb;
  reverted jsonb; restored_round jsonb; old_i integer; new_i integer; product_i integer;
- n integer; added integer:=0; q bigint; reason_text text; request_id text; rid text; key_name text; stock_ids text[]; actual_buyers jsonb;
+ n integer; added integer:=0; q bigint; reason_text text; request_id text; rid text; key_name text; stock_ids text[]; actual_buyers jsonb; actual_quantities jsonb; actual_before jsonb; expected_before jsonb; old_ids text[];
 begin
  if after_data is null then raise exception 'Confirmed correction: missing workspace'; end if;
  -- A new round may not import a manufactured confirmed-correction history.
@@ -39,6 +64,9 @@ begin
    if jsonb_array_length(new_log)<jsonb_array_length(old_log) then raise exception 'Confirmed correction: history removed'; end if;
    for n in 0..jsonb_array_length(old_log)-1 loop
      if new_log->n is distinct from old_log->n then raise exception 'Confirmed correction: history changed'; end if;
+     gp:=old_log->n->'preview'->'group';
+     if not exists(select 1 from jsonb_array_elements(coalesce(new_round->'procurementGroups','[]'::jsonb)) g where g=(gp-'alreadyLinked'))
+     then raise exception 'Confirmed correction: historical group changed'; end if;
      pp:=old_log->n->'preview'->'pricePlan';
      if pp is not null and pp<>'null'::jsonb and pp->>'delta'<>'0' then
        if not exists(select 1 from jsonb_array_elements(coalesce(old_round->'priceCorrections','[]'::jsonb)) pc
@@ -47,7 +75,11 @@ begin
        then raise exception 'Confirmed correction: price history changed'; end if;
      end if;
    end loop;
-   if jsonb_array_length(new_log)=jsonb_array_length(old_log) then continue; end if;
+   if jsonb_array_length(new_log)=jsonb_array_length(old_log) then
+     if old_round->>'status'='注文確定' and coalesce(old_round->'procurementGroups','[]'::jsonb) is distinct from coalesce(new_round->'procurementGroups','[]'::jsonb)
+     then raise exception 'Confirmed correction: group change without correction audit'; end if;
+     continue;
+   end if;
    added:=added+jsonb_array_length(new_log)-jsonb_array_length(old_log);
    if added<>1 or old_i<>new_i then raise exception 'Confirmed correction: one target only'; end if;
    if old_round->>'status' is distinct from '注文確定' or new_round->>'status' is distinct from '注文確定'
@@ -101,6 +133,25 @@ begin
    elsif gp->'alreadyLinked'='true'::jsonb then
      if old_groups is distinct from new_groups or not old_groups @> jsonb_build_array(group_record) then raise exception 'Confirmed correction: existing group diff'; end if;
    else raise exception 'Confirmed correction: invalid group flag'; end if;
+   -- Confirm every displayed category and total against immutable source order
+   -- rows, including planned sales and snack quantities. Reject fabricated
+   -- preview group labels, duplicate members, and a wrong after-row.
+   old_ids:=array[old_product->>'id',primary_product->>'id'];
+   actual_quantities:=wappan_private.confirmed_correction_quantities(before_data,old_round,old_ids);
+   if (actual_quantities->>'qty')::numeric<=0 or pv->'quantities' is distinct from actual_quantities
+     or pv->'after' is distinct from jsonb_build_array(actual_quantities||jsonb_build_object('id',primary_product->>'id','name',gp->>'name'))
+   then raise exception 'Confirmed correction: delivery total mismatch'; end if;
+   if gp->'alreadyLinked'='true'::jsonb then
+     expected_before:=jsonb_build_array(actual_quantities||jsonb_build_object('id',primary_product->>'id','name',gp->>'name'));
+   else
+     select coalesce(jsonb_agg(x order by x->>'id'),'[]'::jsonb) into expected_before from (
+       select wappan_private.confirmed_correction_quantities(before_data,old_round,array[p->>'id'])||jsonb_build_object('id',p->>'id','name',p->>'name') x
+       from (values(old_product),(primary_product)) products(p)
+     ) t where (x->>'qty')::numeric>0;
+   end if;
+   if jsonb_typeof(pv->'before') is distinct from 'array' then raise exception 'Confirmed correction: invalid delivery preview'; end if;
+   select coalesce(jsonb_agg(x order by x->>'id'),'[]'::jsonb) into actual_before from jsonb_array_elements(pv->'before') x;
+   if actual_before is distinct from expected_before then raise exception 'Confirmed correction: delivery detail mismatch'; end if;
    old_prices:=coalesce(old_round->'priceCorrections','[]'::jsonb);new_prices:=coalesce(new_round->'priceCorrections','[]'::jsonb);
    restored_round:=new_round;
    if pp is not null and pp<>'null'::jsonb then
@@ -108,6 +159,8 @@ begin
      if pp->>'roundId' is distinct from old_round->>'id' or pp->>'productId' is distinct from old_product->>'id'
        or pp->'before' is distinct from old_product->'price' or pp->'after' is distinct from primary_product->'price'
        or pp->'quantity' is distinct from to_jsonb(q) or q<=0
+       or (wappan_private.confirmed_correction_quantities(before_data,old_round,array[old_product->>'id'])->>'sales')::numeric>0
+       or (wappan_private.confirmed_correction_quantities(before_data,old_round,array[old_product->>'id'])->>'snack')::numeric>0
        or old_product->>'priceSource' is distinct from 'sheet' or primary_product->>'priceSource' is distinct from 'sheet'
        or pp->'delta' is distinct from to_jsonb(q*((pp->>'after')::bigint-(pp->>'before')::bigint))
        or exists(select 1 from jsonb_array_elements(old_prices) p where p->>'productId'=old_product->>'id')

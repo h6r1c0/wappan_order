@@ -1,3 +1,4 @@
+import {ConfirmedCorrectionReview} from './confirmed-correction-review.jsx';
 import {roundProductChoices} from './procurement-groups.js';
 import {OrderReviewEditor} from './order-review.jsx';
 import {orderReviewAllowed} from './order-review.js';
@@ -473,6 +474,7 @@ function Round({ round: r, initialTab = null, snackFocus, onOpenSnack, back }) {
           >
             商品名・数量をコピー ›
           </button>
+          {import.meta.env.DEV && import.meta.env.VITE_CONFIRMED_CORRECTION_PREVIEW === "true" && r.status!=="入力中" && <ConfirmedCorrectionReview round={r}/>}
           <SupplierOrder round={r}/>
           {r.status === "入力中" && (
             <Button

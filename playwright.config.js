@@ -24,6 +24,7 @@ export default defineConfig({
     command: `"${process.execPath}" node_modules/vite/bin/vite.js --port 5173 --host 127.0.0.1`,
     env: {
       ...process.env,
+      VITE_CONFIRMED_CORRECTION_PREVIEW: "true",
       VITE_SUPABASE_URL: "https://test.supabase.co",
       VITE_SUPABASE_ANON_KEY: "test-public-key",
     },

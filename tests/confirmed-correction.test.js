@@ -176,6 +176,11 @@ test('隔離Postgresで確定訂正候補を通常のrevision付き保存・再�
    p=>p.rounds[0].products.find(x=>x.id==='new').price=999,
    p=>p.rounds[0].confirmedCorrections[0].preview.pricePlan.delta=999,
    p=>p.rounds[0].confirmedCorrections[0].preview.buyers[0].quantity=99,
+   p=>p.rounds[0].confirmedCorrections[0].preview.quantities.sales=99,
+   p=>p.rounds[0].confirmedCorrections[0].preview.before[0].qty=99,
+   p=>p.rounds[0].confirmedCorrections[0].preview.after[0].qty=99,
+   p=>{delete p.rounds[0].confirmedCorrections;}, 
+
    p=>p.rounds[0].procurementGroups[0].evidence='別の根拠',
    p=>p.buyers[0].active=false,
   ]){
@@ -195,6 +200,8 @@ test('隔離Postgresで確定訂正候補を通常のrevision付き保存・再�
    p=>delete p.rounds[0].confirmedCorrections,
    p=>p.rounds[0].confirmedCorrections[0].reason='改変',
    p=>p.rounds[0].priceCorrections[0].reason='改変',
+   p=>p.rounds[0].procurementGroups[0].name='改変',
+
    p=>p.rounds.splice(0,1),
   ]){
    const corrupted=structuredClone(s);tamper(corrupted);
