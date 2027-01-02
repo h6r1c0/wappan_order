@@ -3122,3 +3122,55 @@ main[data-page='集計'] .hero progress::-webkit-progress-bar {background:#385c7
   }
   .stage-content .collection-quick-actions .collection-pay:focus-visible {outline-color:#C00010;}
 }
+
+/* 2027-01-02: brighter semantic work colours, not a new layout/theme.
+   All changes are scoped to the authenticated workspace; cover unchanged.
+   Use contrast-safe solid action colours and brighter non-text accents. */
+@media screen {
+  #root:has(>.workspace-header) {--work-accent:#087D47;--work-tint:#E5F8EC;--paper:#fff;--line:#DCE5DF;}
+  #root:has(>.workspace-header) main,
+  #root:has(>.workspace-header) .workspace-header {background:#fff;}
+  #root:has(>.workspace-header) .stage-1 {--work-accent:#087D47;--work-tint:#E5F8EC;}
+  #root:has(>.workspace-header) .stage-2,
+  #root:has(>.workspace-header) main[data-page='集計'] {--work-accent:#126BC7;--work-tint:#E5F2FF;--stage-color:#126BC7;--stage-surface:#E5F2FF;}
+  #root:has(>.workspace-header) .stage-3 {--work-accent:#B35000;--work-tint:#FFF0D9;}
+  #root:has(>.workspace-header) .stage-4 {--work-accent:#C60018;--work-tint:#FFE8EA;}
+  #root:has(>.workspace-header) main[data-page='設定'] {--work-accent:#087D47;--work-tint:#E5F8EC;}
+  #root:has(>.workspace-header) main[data-page='ヘルプ'] {--work-accent:#7546B4;--work-tint:#F1E8FF;}
+  #root:has(>.workspace-header) .round-list-shell .round-list-item {--round-accent:#19A85D;padding-right:44px;min-height:68px;}
+  #root:has(>.workspace-header) .round-list-shell:has(.round-list-menu) .round-list-item {min-height:82px;}
+  #root:has(>.workspace-header) .round-list-shell .round-list-item.status-注文確定 {--round-accent:#248CF1;}
+  #root:has(>.workspace-header) .round-list-shell .round-list-item.status-納品済み {--round-accent:#F18B19;}
+  #root:has(>.workspace-header) .round-list-shell .round-list-item.status-集金中 {--round-accent:#E60012;}
+  #root:has(>.workspace-header) .round-list-shell .round-list-item.status-完了 {--round-accent:#9AABA0;}
+  #root:has(>.workspace-header) .round-list-item::before,
+  #root:has(>.workspace-header) .round-list-item::after {background:var(--round-accent);clip-path:none;filter:none;mask:none;opacity:1;}
+  #root:has(>.workspace-header) .round-list-item .line {gap:6px;}
+  #root:has(>.workspace-header) .round-list-item .tag {flex-shrink:0;}
+  #root:has(>.workspace-header) .round-list-item .round-open {top:50%;right:16px;transform:translateY(-50%);color:#687B6C;line-height:1;}
+  #root:has(>.workspace-header) .round-list-menu {right:40px;bottom:4px;color:#B60016;}
+  #root:has(>.workspace-header) .round-list-menu summary {min-height:38px;min-width:52px;text-align:center;padding:7px 3px;}
+  #root:has(>.workspace-header) .round-list-shell:has(.round-list-menu) .round-next-step {padding-right:68px;}
+  #root:has(>.workspace-header) .tag.tag-入力中 {background:#E5F8EC;color:#08743F;}
+  #root:has(>.workspace-header) .tag.tag-注文確定 {background:#E5F2FF;color:#0757A6;}
+  #root:has(>.workspace-header) .tag.tag-納品済み {background:#FFF0D9;color:#974500;}
+  #root:has(>.workspace-header) .tag.tag-集金中 {background:#FFE8EA;color:#B60016;}
+  #root:has(>.workspace-header) .tag.tag-完了 {background:#F0F5F1;color:#46594B;}
+  #root:has(>.workspace-header) .round-stage-jump button:nth-child(1).selected {background:#E5F8EC;color:#08743F;}
+  #root:has(>.workspace-header) .round-stage-jump button:nth-child(2).selected {background:#E5F2FF;color:#0757A6;}
+  #root:has(>.workspace-header) .round-stage-jump button:nth-child(3).selected {background:#FFF0D9;color:#974500;}
+  #root:has(>.workspace-header) .round-stage-jump button:nth-child(4).selected {background:#FFE8EA;color:#B60016;}
+  #root:has(>.workspace-header) main[data-page='集計'] .hero {background:#126BC7;color:white;}
+  #root:has(>.workspace-header) main[data-page='集計'] .hero::before,
+  #root:has(>.workspace-header) main[data-page='集計'] .hero::after {background:#126BC7;}
+  #root:has(>.workspace-header) main[data-page='集計'] .report-mode button.selected,
+  #root:has(>.workspace-header) main[data-page='集計'] .report-tabs .button:not(.secondary) {background:#E5F2FF;color:#0757A6;}
+  #root:has(>.workspace-header) .stage-content .purpose-grid .purpose.selected,
+  #root:has(>.workspace-header) .stage-content .purpose-next .text-action.selected {background:var(--work-tint);color:var(--work-accent);border-color:var(--work-accent);}
+  #root:has(>.workspace-header) .stage-content .purpose-grid .purpose.selected::after,
+  #root:has(>.workspace-header) .stage-content .purpose-next .text-action.selected::after {background:var(--work-accent);}
+  #root:has(>.workspace-header) nav[aria-label='主な業務'] button.active:nth-child(1) {background:#FFF0D9;color:#974500;}
+  #root:has(>.workspace-header) nav[aria-label='主な業務'] button.active:nth-child(2) {background:#E5F2FF;color:#0757A6;}
+  #root:has(>.workspace-header) nav[aria-label='主な業務'] button.active:nth-child(3) {background:#E5F8EC;color:#08743F;}
+  #root:has(>.workspace-header) nav[aria-label='主な業務'] button.active:nth-child(4) {background:#F1E8FF;color:#7546B4;}
+}
