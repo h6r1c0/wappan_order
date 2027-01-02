@@ -110,3 +110,20 @@ test('締切変更後に古い画面は拒否、再案内は同一日付、収�
   assert.deepEqual(await req('/api/order',b,key),results[0]);assert.equal(d.read().portal.history.length,1);
  }finally{d.close();}
 });
+test('既存の販売・おやつ・FAX・納品数量と欠品連絡をつなぎ、入金未確認の差引を断定しない',async()=>{
+ const {setSalesOrderQuantities,setSnackOrderQuantities}=await import('../src/commerce.js');
+ const {applyShortage,shortageRecipients}=await import('../src/shortages.js');
+ const {shortageNotices}=await import('../portal/notice.js');
+ const {planDispatch}=await import('../src/supplier-order.js');
+ const f=fixture(),p=f.portal;
+ submit(p,body(p,{bread:section([{id:'melon',qty:2}])}),hash,demoNow);p.catalog.categories[0].closed=true;
+ const batch=responseBatch(p,'bread',demoNow),o=opts(f),q=previewBatch(f.state,batch,p.catalog,o);
+ const s=applyBatch(f.state,batch,p.catalog,o,q),r=s.rounds[0];
+ setSalesOrderQuantities(s,r.id,{melon:1});setSnackOrderQuantities(s,r.id,{melon:1});
+ const plan=planDispatch(s,r,s.supplierTemplates[0]);assert.equal(plan.lines.find(x=>x.id==='melon').qty,4);assert.equal(plan.issues.length,0);
+ r.status='注文確定';r.planned=structuredClone(r.orders);
+ const recipients=shortageRecipients(s,r,'melon');const allocation=Object.fromEntries(recipients.map(x=>[x.key,x.kind==='buyer'?1:x.qty]));
+ const record=applyShortage(s,r.id,'melon',3,allocation,'manual',recipients);
+ const notes=shortageNotices(record);assert.equal(notes.length,1);assert.match(notes[0].text,/1販売単位のお渡し/);assert.doesNotMatch(notes[0].text,/差し引|返金済|充当済/);
+ assert.deepEqual(s.collectionEntries,f.state.collectionEntries);assert.equal(r.orders['sample-a'].quantities.melon,2);
+});

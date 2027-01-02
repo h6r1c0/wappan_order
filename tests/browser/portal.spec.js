@@ -21,7 +21,7 @@ test('専用注文ページ：購入者と係を分離、3幅で受付・変更�
    await expect(page.locator('#total')).toHaveText('790円');await page.locator('#send').click();await expect(page.locator('#receipt')).toContainText('受付済み');
    const staff=await context.newPage();await staff.setViewportSize({width,height:812});await staff.goto(url+'/staff');
    await staff.locator('#key').fill(d.token);await staff.locator('#load').click();await expect(staff.locator('#staff-content')).toBeVisible();
-   await staff.locator('#status .staff-row').filter({hasText:'焼き菓子'}).getByRole('button').click();
+   await staff.locator('#status .staff-row').filter({hasText:'焼き菓子'}).getByRole('button',{name:'受付終了（試作）'}).click();
    await expect(staff.locator('#category')).toHaveValue('sweets');await staff.locator('#preview').click();await expect(staff.locator('#preview-result')).toContainText('保留 0回答');
    await staff.screenshot({path:`design-review/portal-${browserName}-${width}-staff.png`,fullPage:true,animations:'disabled'});
    await staff.locator('#import').click();await expect(staff.locator('#message')).toContainText('取り込みました');await staff.locator('#sent').click();await expect(staff.locator('#status')).toContainText('送信済み');
