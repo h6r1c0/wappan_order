@@ -214,3 +214,21 @@ test('隔離Postgresで確定訂正候補を通常のrevision付き保存・再�
   assert.deepEqual((await db.query("select data from public.wappan_workspace")).rows[0].data,later);
  }finally{await db.close();}
 });
+
+test('保存サービス：応答喪失後は同じ訂正IDと確認内容で照合、古いrevisionと別内容再送は拒否',async()=>{
+ const {saveConfirmedCorrection}=await import('../src/confirmed-correction-save.js');
+ const {s,r,opts}=priceFixture(),before=structuredClone(s);
+ const intent={roundId:r.id,options:opts,expectedPreview:previewConfirmedGroupCorrection(s,r.id,opts),expectedRevision:4,reason:'架空訂正',requestId:'isolated-service'};
+ let stored=structuredClone(s),rev=4,writes=0,readDown=false;
+ const read=async()=>{if(readDown)throw Error('通信断');return {state:structuredClone(stored),revision:rev};};
+ const write=async(expected,body)=>{assert.equal(expected,rev);stored=structuredClone(body);rev++;writes++;readDown=true;throw Error('応答喪失');};
+ await assert.rejects(saveConfirmedCorrection({read,write},intent),e=>e.uncertain===true);
+ assert.equal(writes,1);assert.equal(rev,5);
+ readDown=false;
+ const recovered=await saveConfirmedCorrection({read,write},intent);
+ assert.equal(recovered.entry.id,intent.requestId);assert.equal(recovered.revision,5);assert.equal(writes,1);
+ assert.deepEqual(recovered.state.rounds[0].orders,before.rounds[0].orders);
+ await assert.rejects(saveConfirmedCorrection({read,write},{...intent,reason:'別内容'}),/同じ訂正ID/);
+ await assert.rejects(saveConfirmedCorrection({read,write},{...intent,requestId:'different'}),e=>e.conflict===true);
+ assert.equal(writes,1);assert.equal(stored.rounds[0].confirmedCorrections.length,1);
+});
